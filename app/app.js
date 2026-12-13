@@ -232,10 +232,9 @@ function sekcePrehled(d) {
   h += bezpecne("Rozcestník", () => {
     const dl = (href, ik, nazev, cislo, popis, kotva = "") =>
       `<a href="${href}"${kotva ? ` data-kotva="${kotva}"` : ""}>${ikona(ik)}<span class="dl-hlava">${cislo !== "" ? `<b class="dl-cislo">${cislo}</b>` : ""}${esc(nazev)}</span><span>${esc(popis)}</span></a>`;
-    const vyhodneLego = (d.lego?.top || []).filter((i) => (i.marze ?? 0) >= 10).length;
     const PROJ = {
       "knizni-nakupy": () => d.knihy ? [d.knihy.nalezeno, "tipů k nákupu"] : ["", "výkup a prodej knih"],
-      "lego-hlidac": () => d.lego ? [vyhodneLego, "výhodných na Bazoši"] : ["", "hlídač cen"],
+      "lego-hlidac": () => d.lego ? [d.lego.stats?.deals ?? 0, mnozne(d.lego.stats?.deals ?? 0, "příležitost", "příležitosti", "příležitostí").replace(/^\d+ /, "") + " na Bazoši"] : ["", "hlídač cen"],
       rodokmen: () => ["", "strom rodiny"],
     };
     const rutinyPocet = u ? (u.claude.length + u.rutiny.length + (u.trezor ? 1 : 0)) : 0;
@@ -253,10 +252,9 @@ function sekcePrehled(d) {
   });
 
   h += bezpecne("Čísla", () => {
-    const vyhodne = (d.lego?.top || []).filter((i) => (i.marze ?? 0) >= 10).length;
     const bunky = [];
     if (st) bunky.push([cislo(st.vyhrano), "výher v soutěžích"], [winRate(st), "úspěšnost soutěží"], [cislo(st.ziskano_kc), "Kč ze soutěží"], [cislo(st.ve_hre_kc / 1000), "tis. Kč ve hře"]);
-    if (d.lego) bunky.push([vyhodne, "výhodné LEGO"]);
+    if (d.lego) bunky.push([d.lego.stats?.deals ?? 0, "příležitostí LEGO"]);
     if (d.knihy) bunky.push([d.knihy.nalezeno, "knižních tipů"]);
     if (!bunky.length) return "";
     return karta("cena", "Čísla", `<div class="cislice">${bunky.map(([c, t]) => `<div><b>${c}</b><span>${esc(t)}</span></div>`).join("")}</div>`);
