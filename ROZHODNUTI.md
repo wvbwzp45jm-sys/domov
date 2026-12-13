@@ -9,3 +9,4 @@
 | 2026-12-13 | Vojta | Štíhlý postup podle Studia: tester a designér, brány jen u větších věcí | kvalita bez zbytečné spotřeby limitů; Domov nemůže být produkt Studia, protože tam rodinné věci nepatří |
 | 2026-12-13 | Vojta | Karta „Pro Vojtu“ ve Víc zatím zůstává, jak je (vidí ji oba) | „Asi to tam nechej všechno zatím“ |
 | 2026-12-13 | Vojta | Seznam FlashSport zůstává skrytý, dokud Vojta neřekne, že je rodinný | pravidlo 5: práce do společné appky nepatří |
+| 2026-12-13 | Vojta | Přehled: Knihy, Soutěže a LEGO nahoře, Nákupy a Rutiny dole; Čísla po řádcích Soutěže / Knihy / LEGO se skutečným výdělkem z knih | „nevidím knihy“, „mrdník“ v číslech |

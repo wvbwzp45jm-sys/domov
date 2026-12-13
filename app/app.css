@@ -75,3 +75,17 @@ a.radek .vpravo { color: var(--hlavni); }
 /* Víc: správa Minie je sbalená, karty uvnitř mají stejné mezery jako venku */
 details.sprava > summary { margin: var(--m-2) var(--m-1); }
 details.sprava > .karta + .karta, details.sprava > .karta { margin-top: var(--m-3); }
+
+/* Přehled, karta Čísla: řádky Soutěže / Knihy / LEGO, tři stejně široké buňky se stejnou výškou */
+.cisla-radek { display: block; color: inherit; text-decoration: none; }
+.cisla-radek + .cisla-radek { margin-top: var(--m-3); }
+.cisla-nazev { display: block; font-size: var(--vel-xs); font-weight: var(--vaha-silna); color: var(--slabe); text-transform: uppercase; letter-spacing: 0.06em; }
+.cislice.tri { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 0; }
+.cislice.tri > div { display: flex; flex-direction: column; justify-content: center; min-height: 4.5rem; }
+.cislice.tri span { display: block; line-height: 1.25; }
+
+/* Přehled, dlaždice: všechny stejně vysoké, číslo a název vždy na stejném místě, popis nejvýš na dva řádky */
+.prehled-dlazdice { grid-auto-rows: 1fr; }
+.prehled-dlazdice a { justify-content: flex-start; }
+.prehled-dlazdice .dl-cislo[aria-hidden] { visibility: hidden; }
+.prehled-dlazdice a > span:last-child { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }

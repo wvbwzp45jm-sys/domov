@@ -204,7 +204,19 @@ def knihy_prehled():
     knihy = knihy_nacti()["books"]
     nove = [b for b in knihy.values() if b.get("state") == "nalezeno"]
     nove.sort(key=lambda b: b.get("profit") or 0, reverse=True)
-    return {"celkem": len(knihy), "nalezeno": len(nove),
+    # Stejné vzorce jako stránka Knižní nákupy (projekty/knizni-nakupy/index.html): 80 % prodejní ceny − 29 Kč poplatek.
+    def naklad(b):
+        return (b.get("buyPrice") or b.get("askPrice") or 0) + (b.get("shipping") if b.get("shipping") is not None else 80) + (b.get("buyFee") or 0)
+    def vyplata(b):
+        if b.get("payout") is not None:
+            return b["payout"]
+        return 0.8 * b["salePrice"] - 29 if b.get("salePrice") else None
+    drzene = [b for b in knihy.values() if b.get("state") in ("koupeno", "na-ceste", "doma", "odeslano", "v-prodeji")]
+    prodane = [b for b in knihy.values() if b.get("state") == "prodano"]
+    penize = {"vydelano": round(sum(vyplata(b) - naklad(b) for b in prodane if vyplata(b) is not None)),
+              "prodano": len(prodane), "v_obehu": len(drzene),
+              "ocekavano": round(sum(0.8 * b["estSale"] - 29 - naklad(b) for b in drzene if b.get("estSale")))}
+    return {"celkem": len(knihy), "nalezeno": len(nove), "penize": penize,
             "top": [{k: b.get(k) for k in ("title", "source", "askPrice", "profit", "tier", "auction", "auctionEnd", "listingUrl")}
                     for b in nove[:6]]}
 
