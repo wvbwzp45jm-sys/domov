@@ -1,7 +1,7 @@
 "use strict";
 // Domov: rodinná appka Minie. Bez knihoven, data z /api/prehled, jediný zápis je odškrtnutí úkolu (/api/ukol).
 // Vzhled: rodinný design systém Smaragd (/design-system/, pravidla v ~/minie/projekty/design-system/README.md).
-// Sekce: Dnes (přehled na jednu obrazovku) · Nákupy (seznam a hlídané ceny) · Domácnost · Víc (úkoly pro Vojtu, projekty, rutiny, spotřeba).
+// Sekce: Přehled (úvodní rozcestník) · Dnes (přehled na jednu obrazovku) · Nákupy (seznam a hlídané ceny) · Domácnost · Víc (úkoly pro Vojtu, projekty, soutěže, rutiny a spotřeba).
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -55,7 +55,8 @@ function kdyCz(s) {
 function inline(t) {
   return t.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")
     .replace(/`([^`]+)`/g, "<code>$1</code>")
-    .replace(/\[([^\]]+)\]\(((?:https?:\/\/|\/)[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+    .replace(/\[([^\]]+)\]\(((?:https?:\/\/|\/)[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
+    .replace(/(^|[\s(])(https?:\/\/([^\s<>()\/]+)[^\s<>()]*)/g, (_, pred, url, host) => { const konec = /[.,;:!?]+$/.exec(url)?.[0] || ""; url = url.slice(0, url.length - konec.length); return `${pred}<a href="${url}" target="_blank" rel="noopener noreferrer">${host.replace(/^www\./, "").replace(/[.,;:!?]+$/, "")}</a>${konec}`; });
 }
 function md(text) {
   const out = [];
@@ -243,7 +244,7 @@ function sekcePrehled(d) {
       dl("#/vic", "ukol", "Úkoly", zbyva.length, zbyva.length ? "čeká na Vojtu" : "všechno hotovo", "ukoly"),
       dl("#/nakupy", "nakupy", "Nákupy", nakup, nakup ? "na nákupním seznamu" : "seznam je prázdný"),
       dl("#/domov", "domacnost", "Domácnost", prace.length, proslo ? `prací a oprav · ${proslo} po termínu` : "prací a oprav"),
-      st ? dl("#/vic", "soutez", "Soutěže", cislo(st.hrano), `hráno · ${cislo(st.cekame)} čeká na los`, "souteze-stat") : "",
+      st ? dl("#/vic", "soutez", "Soutěže", cislo(st.hrano), `hráno celkem · ${cislo(st.cekame)} čeká na los`, "souteze-stat") : "",
       dl("#/vic", "rutiny", "Rutiny", u ? (u.problemy.length || rutinyPocet) : "–", !u ? "přehled se nenačetl" : u.problemy.length ? "potřebují pozornost" : "běží v pořádku", "rutiny"),
     ].join("") + (d.projekty || []).map((p) => {
       const [c, popis] = (PROJ[p.slozka] || (() => ["", "projekt"]))();
@@ -312,7 +313,7 @@ function sekceDnes(d) {
     const souhrn = i >= 0 ? radky[i].replace(/^SOUHRN:\s*/i, "") : "";
     const zbytek = radky.filter((_, j) => j !== i).join("\n");
     const st = d.souteze_stat?.celkem;
-    const cisla = st ? `<div class="cislice"><div><b>${cislo(st.hrano)}</b><span>hráno</span></div><div><b>${winRate(st)}</b><span>úspěšnost</span></div><div><b>${kc(st.ziskano_kc)}</b><span>získáno</span></div></div>
+    const cisla = st ? `<p class="slabe">Celkem od začátku</p><div class="cislice"><div><b>${cislo(st.hrano)}</b><span>hráno</span></div><div><b>${winRate(st)}</b><span>úspěšnost</span></div><div><b>${kc(st.ziskano_kc)}</b><span>získáno</span></div></div>
       <div class="celky"><a class="tlacitko jemne" href="#/vic" data-kotva="souteze-stat">Statistiky</a></div>` : "";
     return karta("soutez", "Soutěže", cisla + (souhrn ? `<p>${esc(souhrn)}</p>` : "") +
       `<details data-klic="souteze"><summary>Celý přehled · ${esc(kdyCz(d.souteze_cas))}</summary>${md(zbytek)}</details>`);
@@ -335,15 +336,15 @@ function sekceNakupy(d) {
 
   if (d.lego) h += bezpecne("LEGO", () => {
     const s = d.lego.stats || {};
-    const vyhodne = (d.lego.top || []).filter((i) => (i.marze ?? 0) >= 10);
+    const seZiskem = (d.lego.top || []).filter((i) => (i.zisk ?? 0) > 0);
     return karta("cena", "LEGO na Bazoši",
-      `<div class="cislice"><div><b>${vyhodne.length}</b><span>výhodných</span></div><div><b>${s.active != null ? cislo(s.active) : "–"}</b><span>prohledáno</span></div></div>` +
-      (vyhodne.length ? vyhodne.map((i) => `<a class="radek" href="${esc(i.url)}" target="_blank" rel="noopener noreferrer"><span>${esc(i.nazev)}</span><span class="vpravo">+${kc(i.zisk)} · ${i.marze}${NB}%</span></a>`).join("") : prazdne("Teď nic výhodného."))
-      + `<p class="slabe">Data z ${esc(kdyCz(d.lego.aktualizace))}.</p><div class="celky"><a class="tlacitko jemne" href="/projekty/lego-hlidac/" target="_blank" rel="noopener">Celý přehled</a></div>`);
+      `<div class="cislice"><div><b>${s.deals ?? 0}</b><span>příležitostí</span></div><div><b>${s.profitable ?? seZiskem.length}</b><span>se ziskem</span></div><div><b>${s.active != null ? cislo(s.active) : "–"}</b><span>prohledáno</span></div></div>` +
+      (seZiskem.length ? `<h3>Se ziskem</h3>` + seZiskem.map((i) => `<a class="radek" href="${esc(i.url)}" target="_blank" rel="noopener noreferrer"><span>${esc(i.nazev)}</span><span class="vpravo">+${kc(i.zisk)} · ${i.marze}${NB}%</span></a>`).join("") : prazdne("Teď nic se ziskem."))
+      + `<p class="slabe">Data z ${esc(String(kdyCz(d.lego.aktualizace)).replace(/\.$/, ""))}. Příležitost je inzerát s velkým ziskem i marží, jak ji počítá hlídač.</p><div class="celky"><a class="tlacitko jemne" href="/projekty/lego-hlidac/">Celý přehled</a></div>`);
   });
 
   if (d.tv) h += bezpecne("TV Sony", () => karta("hlidace", "TV Sony",
-    `<p class="slabe">Poslední měření ${esc(kdyCz(d.tv.datum))}</p><div class="md"><ul>${d.tv.polozky.map((p) => `<li>${esc(p.replace(/(\d{1,3}(?: \d{3})+)/, (x) => x.replace(/ /g, NB) + NB + "Kč"))}</li>`).join("")}</ul></div>`));
+    `<p class="slabe">Poslední měření ${esc(kdyCz(d.tv.datum))}</p><div class="md"><ul>${d.tv.polozky.map((p) => `<li>${esc(p.replace(/(?<![\d"])(\d{1,3}(?: \d{3})+)(?![\d"])/, (x) => x.replace(/ /g, NB) + NB + "Kč"))}</li>`).join("")}</ul></div>`));
 
   if (d.knihy) h += bezpecne("Knižní nákupy", () => {
     const k = d.knihy;
@@ -353,7 +354,7 @@ function sekceNakupy(d) {
         const url = /^https:\/\//.test(b.listingUrl || "") ? b.listingUrl : "#/nakupy";
         return `<a class="radek" href="${esc(url)}" target="_blank" rel="noopener noreferrer"><span>${esc(b.title)}<br><span class="slabe">${kc(b.askPrice)} · ${esc(pozn)}</span></span><span class="vpravo">+${kc(b.profit)}</span></a>`;
       }).join("") : prazdne("Žádné nové tipy.")) +
-      `<div class="celky"><a class="tlacitko jemne" href="/projekty/knizni-nakupy/" target="_blank" rel="noopener">Všechny knihy a stavy</a></div>`);
+      `<div class="celky"><a class="tlacitko jemne" href="/projekty/knizni-nakupy/">Všechny knihy a stavy</a></div>`);
   });
 
   h += `<p class="slabe" style="margin:var(--m-4) var(--m-1)">Brzy přibude: páteční košík na Rohlík, pravidelné nákupy a soundbary.</p>`;
@@ -395,7 +396,7 @@ function sekceVic(d) {
   });
 
   h += bezpecne("Projekty", () => `<p class="oddil" id="projekty">Projekty</p><div class="dlazdice">${(d.souteze_stat ? `<a href="#/vic" data-kotva="souteze-stat">${ikona("soutez")}Soutěže</a>` : "") + (d.projekty || []).map((p) =>
-    `<a href="/projekty/${esc(p.slozka)}/" target="_blank" rel="noopener">${ikona(PROJEKT_IKONY[p.slozka] || "dokument")}${esc(String(p.nazev).replace(/^\P{L}+/u, ""))}</a>`).join("")}</div>`);
+    `<a href="/projekty/${esc(p.slozka)}/">${ikona(PROJEKT_IKONY[p.slozka] || "dokument")}${esc(String(p.nazev).replace(/^\P{L}+/u, ""))}</a>`).join("")}</div>`);
   h += bezpecne("Soutěže", () => soutezeKarta(d.souteze_stat));
 
   h += `<p class="oddil" id="rutiny">Rutiny</p>`;
@@ -406,6 +407,7 @@ function sekceVic(d) {
       : `<div class="hlaska ok">${ikona("hotovo")}<span>Všechno běží, jak má.</span></div>`;
     return karta("rutiny", "Stav", souhrn + `<p class="slabe">Kontrola ${esc(kdyCz(u.ted))}. Přehled úloh Minie z ${esc(kdyCz(u.cas))}${u.stary ? ", je starý (přehled úloh neběží?)" : ""}.</p>`, u.problemy.length ? "pozor" : "");
   });
+  h += `<details class="sprava" data-klic="sprava"><summary>Úlohy, rutiny a spotřeba Minie</summary>`;
   if (u) {
     h += bezpecne("Úlohy Minie", () => karta("kalendar", "Úlohy Minie", u.claude.length ? u.claude.map(ulohaRadek).join("") : prazdne("Přehled zatím není.")));
     h += bezpecne("Rutiny na Macu", () => karta("nastaveni", "Rutiny na Macu", u.rutiny.map(ulohaRadek).join("") + (u.trezor ? ulohaRadek(u.trezor) : "") +
@@ -413,6 +415,7 @@ function sekceVic(d) {
   }
   h += bezpecne("Spotřeba", () => spotrebaKarta(d.spotreba));
   h += bezpecne("Minie", () => karta("kocka", "Minie", `<p class="slabe">Data z domácích aplikací ${esc(kdyCz(d.export_cas))}.</p>`));
+  h += `</details>`;
   return h;
 }
 
@@ -424,7 +427,7 @@ const datumKratce = (s) => { const t = new Date(s); return isNaN(t) ? esc(s) : `
 function soutezeKarta(s) {
   if (!s?.celkem) return "";
   const c = s.celkem, o = s.osoby || {};
-  let h = `<p class="slabe">Z trackeru · ${esc(kdyCz(s.cas))}</p>`;
+  let h = `<p class="slabe">Celkem od začátku · z trackeru ${esc(kdyCz(s.cas))}</p>`;
   h += `<div class="cislice">
     <div><b>${cislo(c.hrano)}</b><span>hráno</span></div>
     <div><b>${cislo(c.cekame)}</b><span>čeká na los</span></div>
@@ -443,7 +446,12 @@ function soutezeKarta(s) {
   }
   if (c.minuty) h += `<p class="slabe">Strávený čas asi ${mnozne(Math.round(c.minuty / 60), "hodina", "hodiny", "hodin")}, tedy ${kc(c.kc_za_hodinu ?? (c.ziskano_kc / (c.minuty / 60)))} za hodinu. Propadlo ${c.propadlo}.</p>`;
   if (s.vyhry?.length) h += `<h3>Výhry</h3>` + s.vyhry.map((v) => `<div class="radek"><span>${v.kdo ? `<span class="osoba">${esc(v.kdo)}</span> ` : ""}${esc(v.nazev)}<br><span class="slabe">${datumKratce(v.datum)} · ${esc(v.stav || "")}</span></span><span class="vpravo">${kc(v.hodnota_kc)}</span></div>`).join("");
-  if (s.brzy_vysledky?.length) h += `<h3>Brzy výsledky</h3>` + s.brzy_vysledky.map((v) => `<div class="radek"><span>${esc(v.nazev)}</span><span class="vpravo kdy">${datumKratce(v.kdy)}</span></div>`).join("");
+  if (s.brzy_vysledky?.length) {
+    const radek = (v) => `<div class="radek"><span>${esc(v.nazev)}</span><span class="vpravo kdy">${datumKratce(v.kdy)}</span></div>`;
+    const dalsi = s.brzy_vysledky.slice(3);
+    h += `<h3>Brzy výsledky</h3>` + s.brzy_vysledky.slice(0, 3).map(radek).join("") +
+      (dalsi.length ? `<details data-klic="brzy-vysledky"><summary>Další (${dalsi.length})</summary>${dalsi.map(radek).join("")}</details>` : "");
+  }
   if (s.po_tydnech?.length) {
     const max = Math.max(...s.po_tydnech.map((t) => t.hrano || 0), 1);
     h += `<h3>Po týdnech</h3><div class="sloupce">${s.po_tydnech.map((t) => `<div class="sloupec"><small>${t.hrano || 0}</small><div class="sloupec-telo" style="height:${Math.round(100 * (t.hrano || 0) / max)}%"><div style="flex:1;background:var(--hlavni)"></div></div><span>${datumKratce(t.tyden)}</span></div>`).join("")}</div>`;
@@ -540,7 +548,7 @@ function ukaz() {
   if (zmena) {
     const kotva = ukaz.kotva && document.getElementById(ukaz.kotva);
     ukaz.kotva = null;
-    if (kotva) kotva.scrollIntoView(); else scrollTo(0, pozice[id] || 0);
+    if (kotva) { const det = kotva.closest("details"); if (det) det.open = true; kotva.scrollIntoView(); } else scrollTo(0, pozice[id] || 0);
     $("#nadpis").focus({ preventScroll: true });
   }
 }

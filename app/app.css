@@ -69,3 +69,9 @@ a.radek .vpravo { color: var(--hlavni); }
 .prehled-dlazdice .dl-cislo { font: 600 var(--vel-cislo)/1.1 var(--pismo-cisla); letter-spacing: -0.03em; }
 .prehled-dlazdice a:last-child:nth-child(odd) { grid-column: 1 / -1; }
 #zpet[hidden] { display: none; }
+
+/* Odkaz v nadpisu karty (Všechny (13)): dotyková plocha aspoň 44 px */
+.karta > h2 a { display: inline-flex; align-items: center; min-height: var(--dotyk); padding: 0 0 0 var(--m-3); margin: calc((var(--dotyk) - 1.4em) / -2) 0; }
+/* Víc: správa Minie je sbalená, karty uvnitř mají stejné mezery jako venku */
+details.sprava > summary { margin: var(--m-2) var(--m-1); }
+details.sprava > .karta + .karta, details.sprava > .karta { margin-top: var(--m-3); }

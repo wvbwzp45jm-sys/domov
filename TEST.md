@@ -2,6 +2,143 @@
 
 Nejnovější nahoře. Zapisuje agent tester.
 
+## 2026-12-13 · Ověření oprav (375×812, světlý režim, tmavý u Přehledu a Víc)
+
+**Výsledek: neprošlo pro nasazení.** Opravy z minulého testu jsou kromě jedné hotové. Zůstává blokující bod 1 (Víc › Pro Vojtu s příkazy a účty) a jeden nový vadí (undefined v patičce LEGO hlídače). Ostrý server 127.0.0.1:8765, service worker 0, cache 0 před testem. Odškrtnutí nebylo provedeno.
+
+Pozn. k postupu: první průchod Víc běžel na app.js z paměti prohlížeče (před opravou „Brzy výsledky“). Po reloadu jsem všechno ověřil znovu na aktuální verzi.
+
+### Opravy z minulého testu
+
+| # | Oprava | Výsledek | Poznámka |
+|---|---|---|---|
+| 1 | LEGO hlídač (projekt): žádné „(undefined)“ u setů | **prošlo** | v kartách ani jednou; zbývá v patičce, viz nález N2 |
+| 2 | Nákupy › LEGO na Bazoši: čísla shodná s Přehledem a hlídačem | **prošlo** | 0 příležitostí, 4 se ziskem, 1 000 prohledáno = /api/prehled lego.stats (deals 0, profitable 4, active 1000); Přehled 0; hlídač 0 |
+| 3 | „Data z 10. 12.“ bez dvojité tečky | **prošlo** | „Data z 10. 12. Příležitost je inzerát…“ |
+| 4 | Nákupy › LEGO › Celý přehled otevírá projekt v appce | **prošlo** | href /projekty/lego-hlidac/ se otevře jako #/p/projekty/lego-hlidac/ v rámci appky, šipka Zpět vrací |
+| 5 | Nákupy › TV Sony: „Bravia 7 2024 bez nabídek“ | **prošlo** | řádek je čistý, bez slepené ceny |
+| 6 | Dnes › Soutěže › Celý přehled: holé URL jsou odkazy | **prošlo** | cnn.iprima.cz, uniqa.cz, chrudimka.cz jsou odkazy, text = doména |
+| 7 | Dnes: „Všechny (14)“ má dotykovou plochu 44 px | **prošlo** | změřeno 44 × 95 px |
+| 8 | Domácnost: seznam FlashSport je skrytý | **prošlo** | v „Další seznamy“ zůstává jen Couple goals 2022 |
+| 9 | Víc: Úlohy, rutiny a spotřeba v rozbalení (nahoře Stav) | **neprošlo** | rozbalení funguje a Stav zůstává nahoře, ale sekce „Pro Vojtu“ s příkazy a účty zůstává otevřená nad rozbalením, viz bod B1 |
+| 10 | Přehled › Celá spotřeba otevře a sjede na spotřebu | **prošlo** | #/vic, rozbalení se otevře, spotřeba je na horním okraji (top 0) |
+| 11 | Víc: Brzy výsledky = první 3 + „Další (N)“ | **prošlo** | po reloadu: 3 položky a „Další (2)“, po rozbalení 2 položky |
+| 12 | Víc › Projekty se otevírají v appce | **prošlo** | ověřeno u LEGO hlídače (#/p/projekty/lego-hlidac/); Rodokmen a Knižní nákupy nekliknuty, jen zkontrolován iframe |
+| 13 | Rutiny: trezor bez technických údajů | **prošlo** | „Trezor (lokální model) · stále běží · Odpovídá.“ |
+
+Navíc prošlo (nebylo v seznamu): Knižní nákupy › „2011 Svojtka & Co.“ (bylo „&amp;“), Dnes a Víc: „Anička 0“ (dřív Anna / Anička).
+
+### Regrese (375×812)
+
+- Šířka: scrollWidth = 375 na Přehledu, Nákupech, Dnes, Domácnosti a Víc. Uvnitř iframe LEGO, Rodokmen a Knižní nákupy je 351 = 351, bez přetoku.
+- undefined, NaN, null: nenalezeno v Přehledu, Nákupech, Dnes, Domácnosti a Víc. V LEGO iframe zůstává N2.
+- Karty s chybou: žádné.
+- Tmavý režim (Přehled, Víc): vzhled v pořádku, čitelné, bez přetoku.
+- Šipka Zpět z projektu vrací na obrazovku, odkud jsem tam přišla (Víc nebo Přehled).
+
+### Nové nálezy podle závažnosti
+
+**Blokuje**
+
+- **B1. Víc › „Pro Vojtu“ (nad rozbalením, viditelné bez klepnutí).** Pořád obsahuje `sudo cat ~hub/minie/sprava/hlidac-rohlik.sh` a `sudo bash ~hub/minie/sprava/hlidac-rohlik.sh`, cesty `~/minie/.claude/settings.local.json`, účet správce, „Záloha Domova: vytvořit klíč domov_github… wvbwzp45jm-sys/domov“. Stejné je v rozbaleném „Hotovo: 15“ (Mac 100.71.171.78, text „…do "permissions" → "allow" přidej:“ končí dvojtečkou bez obsahu, „Vysunout disk „UTM““). Kroky: otevři Víc, bez klepnutí jsou vidět. Očekáváno: technické úkoly jsou ve Vojtově účtu nebo v relaci Minie, nebo se v Domově neukazují. Rozhodne Vojta. Snímek: screenshoty/oprava-2026-12-13-vic-pro-vojtu.jpg
+
+**Vadí**
+
+- **N2. LEGO hlídač (projekt, iframe) › patička metodiky.** „Rozprodej: figurky podle Aukra × 0,85 + dílky na váhu po undefined Kč.“ a „Cenová databáze: 640 setů (723 cen), undefined figurek (undefined cen).“ Kroky: LEGO hlídač, sjet dolů. Očekáváno: čísla nebo text bez undefined. Zdroj: data hlídače (pole figurek a cen). Snímek: screenshoty/oprava-2026-12-13-lego-hlidac.jpg
+- **N3. Víc › Hotovo (rozbalené), položka „Tailscale: Domov na minie.tail697977.ts.net…“.** Odkaz má na konci čárku: `https://minie.tail697977.ts.net,`. Kroky: Víc → Hotovo → odkaz. Očekáváno: `https://minie.tail697977.ts.net`.
+- **N4 (otevřené z minulého testu, nebylo v seznamu oprav).** Dnes › Čeká na tebe: „Vysavač Xiaomi do Home Assistantu: nainstalovaná oficiální integrace Xiaomi Home (v0.5.0)…“ a „poslat přes HomeKit Bridge do Domácnosti“. Dnes › Soutěže: „Karta je v Chromu“, „Nových v trackeru: 6“, „k odkliknutí 1 v Chromu“.
+- **N5 (otevřené).** Víc › Spotřeba: „Sonnet“, „Opus“, „Podíl na využití limitu“, „Nejnáročnější relace“ bez legendy u grafu. Víc › Rutiny: „Brána iMessage“, „Schvalovač rutin“, „Strážce (hlídá aplikace)“, „Test exportu po startu“, „zaloha“, „Ranní souhrn“ dvakrát (po–pá a so, ne), interní poznámka „Domácí souhrn odešel do skupiny Doma už v 8:30, znovu jsem ho neposílala.“
+- **N6 (otevřené, dotyk).** Nákupy › LEGO: chipy „Příležitosti“ a „Vše se ziskem“ jsou 31 px vysoké. Hlídač (iframe): „Jen nové“ a „Skrýt bez figurek“ 34 px, „Největší zisk“ 35 px.
+- **N7 (otevřené).** Přehled › Čísla: „Kdo nejvíc čerpá limit“, „Podíl na limitu Claude“, „Minie (hlavní)“ je pro rodinu žargon.
+
+**Kosmetika**
+
+- Domácnost › Opravit: „Mikrovlnka dvere“ (dveře).
+- Víc › Pro Vojtu: nadpis „2. U MACU – ZÁKLAD DOMÁCNOSTI (V TOMHLE POŘADÍ)“ velkými písmeny.
+- Nákupy › Knižní nákupy: „Zisk odhad“ (lépe „Odhad zisku“).
+
+### Snímky
+
+- screenshoty/oprava-2026-12-13-lego-hlidac.jpg (světlý, LEGO hlídač, horní část)
+- screenshoty/oprava-2026-12-13-vic-souteze.jpg (světlý, Víc, Soutěže a Projekty)
+- screenshoty/oprava-2026-12-13-vic-pro-vojtu.jpg (světlý, Víc, Pro Vojtu nahoře s bodem B1)
+
+Prohlížeč vrácen na desktop, světlý režim.
+
+## 2026-12-13 · Kompletní kontrola všech sekcí (375×812, světlý a tmavý režim)
+
+**Výsledek: neprošlo pro nasazení.** Žádný rozbitý odkaz ani pád, šířka v pořádku (scrollWidth = 375 všude, včetně iframe projektů), ale: (1) Víc ukazuje do rodinné appky interní úkoly s terminálovými příkazy, cestami a účty; (2) LEGO hlídač ukazuje „(undefined)“ v každé kartě; (3) čísla příležitostí LEGO se na Nákupech liší od Přehledu. Ostrý server 127.0.0.1:8765, service worker 0, cache 0. Odškrtnutí nebylo provedeno.
+
+Závažnost: **blokuje** = nelze pustit k Vojtovi a Aničce; **vadí** = chyba nebo zmatek v textu či datech; **kosmetika** = vzhled a psaní.
+
+### Blokuje
+
+1. **Víc › „Pro Vojtu“ a „Hotovo: 15“ (rozbalený seznam).** Úkoly s příkazy a cestami do rodinné appky: `sudo cat ~hub/minie/sprava/hlidac-rohlik.sh`, „V Terminálu otevři ~/minie/.claude/settings.local.json a do "permissions" → "allow" přidej:“ (text končí dvojtečkou bez obsahu), „Mac 100.71.171.78“, „minie.tail697977.ts.net“, účty „vojtech.bruk“ a „naoko.bruk“, „Vysunout disk „UTM“ ve Finderu“, „Režim auto“. Zdroj: /api/prehled, klíč `ukoly_vojta` (položky s `kde: "Mac"` a `kde: "v účtu správce"`).
+   - Kroky: otevři Víc, rozbal „Hotovo: 15“ a v sekci „Pro Vojtu“ najdeš tyto položky. Ověř v /api/prehled `ukoly_vojta`.
+   - Očekáváno: technické a správcovské úkoly jen ve Vojtově účtu nebo v relaci Minie, nebo aspoň bez příkazů a účtů. Rozhodne Vojta.
+
+### Vadí
+
+2. **LEGO hlídač (projekt, iframe) › každá karta.** Pod kódem setu se objevuje „(undefined)“ (např. „40801 (undefined)“, „10352 (undefined)“, „10316 (undefined)“). Kroky: Přehled → dlaždice LEGO hlídač → karty s „Stranger Things“, „Lego 40801“, „Krusty Burger“, „Roklinka“. Očekáváno: název nebo nic. Zdroj: chybí pole v datech hlídače (`lego` v /api/prehled).
+3. **Nákupy › LEGO na Bazoši.** Karta ukazuje „2 výhodných“, zatímco Přehled, dlaždice LEGO hlídač a stránka projektu ukazují „0 příležitostí“ (/api/prehled `lego.stats.deals` = 0). Nález z minulého testu (sjednoceno na stats.deals) platí jen pro Přehled a kartu Čísla. Opravit zdroj karty na Nákupech.
+4. **Nákupy › TV Sony (Bravia) › řádek „Bravia 7 202 Kč4 bez nabídek“.** Chybí oddělovač, cena a počet se slepily do jedné položky, v textu zůstává nesmysl. Kroky: Nákupy → TV Sony → rozbalit. Očekáváno: „Bravia 7 — 4 bez nabídek“ nebo cena s nabídkou. Zdroj: data o TV.
+5. **Nákupy › TV Sony › „Data z 10. 12..“** dvojitá tečka (kosmetika, ale v datovém řádku).
+6. **Knižní nákupy (iframe) › první karta „Václav Radimský“.** Vidíš doslovný text „2011 Svojtka & Co.“. Má být „&“. Chyba v escapování dat o nakladateli.
+7. **Domácnost › Další seznamy › „FlashSport“ (položka „Marketing give info about meeting with mart“).** Anglická položka, která vypadá na Vojtovu práci. Pravidlo 5 (Vojtova práce do skupiny ne). Ověřit s Vojtou, jestli patří do Domova. Stejné: „Couple goals 2022“ (anglický název, obsah v pořádku).
+8. **Víc › „Rutiny na Macu“ a „Úlohy Minie“.** Technické názvy do rodinné appky: „Brána iMessage“, „Schvalovač rutin“, „Strážce (hlídá aplikace)“, „Test exportu po startu“, „zaloha“, „Trezor (lokální model)“, „Přihlásit Aničku do soutěží“ jednorázově. Interní poznámka „Domácí souhrn odešel do skupiny Doma už v 8:30, znovu jsem ho neposílala.“ Sekce i „Ranní souhrn“ dvakrát (po–pá a so, ne). Kroky: Víc → Rutiny. Očekáváno: srozumitelné názvy („Ranní souhrn“, „Soutěže“, „Rodokmen“) a interní poznámky pryč.
+9. **Víc › Spotřeba Minie.** „Sonnet“, „Opus“, „Podíl na využití limitu“, „Nejnáročnější relace“ a stacked sloupcový graf bez legendy (nejde zjistit, která barva je která). Žargon, pro rodinu nesrozumitelné.
+10. **Víc › „Pro Vojtu“ › položka „Hlasové ovládání doma“.** Zalomená cesta „projekty/homeassistant/HLAS.m / d“ (cesta k souboru v UI).
+11. **Dnes › Čeká na tebe.** Žargon: „Vysavač Xiaomi do Home Assistantu: nainstalovaná oficiální integrace Xiaomi Home (v0.5.0)…“, „poslat přes HomeKit Bridge do Domácnosti“. Kroky: Dnes → první tři položky. Očekáváno: „Vysavač: přihlášení se nepovedlo, Minie to zkusí znovu“.
+12. **Dnes › Soutěže › „Celý přehled“ (rozbaleno).** Jeden obří blok textu: „Karta je v Chromu“, „Nových v trackeru: 6“, „Kontrola karet“, „Výsledky: 1 soutěž automaticky“. Holé URL (cnn.iprima.cz, uniqa.cz, chrudimka.cz) nejsou klikací. Kroky: Dnes → Soutěže → „Celý přehled“. Očekáváno: odkazy klikací, méně žargonu („tracker“, „Chrome“).
+13. **Dotyk: malé cíle (pod 44 px).** Dnes › „Všechny (13)“ 83×15 px. Rodokmen (iframe) › zoom + a − 30×30 px. LEGO hlídač (iframe) › filtry „Příležitosti“ a „Vše se ziskem“ 31 px výšky, „Jen nové“ a „Skrýt bez figurek“ 34 px. Checkboxy úkolů 22×22 px (ale label kolem nich je 76 px, takže v pořádku). Kroky: změř přes read_page/javascript.
+14. **Přehled › dlaždice a karta Čísla.** „Podíl na limitu Claude“, „Kdo nejvíc čerpá limit“, „Minie (hlavní)“. Limit a model jsou pro rodinu zbytečný žargon.
+15. **Dnes › Soutěže › Statistiky a Víc › Soutěže.** Nesoulad: Dnes „přihlášeno 11 (Vojta 11, Anna 0)“, Víc „Anička 83 · výher 0“. Jiné jméno (Anna/Anička) a jiná metrika. Ověřit a sjednotit jméno. Dnes také „k odkliknutí 1 v Chromu“ (žargon) a „výhry 0“ proti „výher 2“ ve Víc (ověřit, jestli jiné období).
+16. **Víc › délka.** 7,7 obrazovek (6 281 px). Nejdelší: Knižní nákupy 8,9 obrazovek (7 225 px), Nákupy s rozbaleným „Bez termínu (54)“ asi 3 obrazovky, Víc › Rutiny 2 obrazovky, Soutěže 1,3, Spotřeba 1,3. Doporučení: skládat do dalších karet nebo v Víc sbalit Rutiny a Spotřebu.
+17. **Konzole.** Osmkrát „An unknown error occurred when fetching the script“ (stejně jako minule, všechny soubory appky vracejí 200, zdroj v prohlížeči). Nepotvrzeno, ověřit na telefonu.
+
+### Kosmetika
+
+18. Nákupy › LEGO › „Data z 10. 12..“ (dvojitá tečka).
+19. Nákupy › seznam „Bez termínu (54)“: „Fotky - fotokniha z japonska“ bez diakritiky, „DJ“ bez kontextu. Domácnost › Opravit: „Mikrovlnka dvere“ (dveře).
+20. Domácnost › Koťata › „Koťata › Naoko očkování 24.11.2028“ s datem 20. 10. 2028 vpravo. Datum v názvu nesedí s datem vpravo. Ověřit.
+21. Víc › Pro Vojtu › nadpis „2. U MACU – ZÁKLAD DOMÁCNOSTI (V TOMHLE POŘADÍ)“: velká písmena, „MACU“ technicky.
+22. Víc › Rutiny › „každou hodinu v :20“ se zalomí na „-20“.
+23. Knižní nákupy › „Zisk odhad“ (lepší „Odhad zisku“). Chipy filtrů (Vše, Nalezeno, Poptáno…) jsou ve vodorovném posuvu bez náznaku, že jde posunout.
+24. Dnes › Soutěže › „Statistiky“ je odkaz oddělený od textu statistik, text se láme pod ním.
+25. Toast „Aktualizováno 14:51“ se po Obnovit překrývá s dlaždicí Rodokmen (krátce).
+26. Prázdný iframe (src="") na stránkách Přehled a Nákupy: ověřit, jestli je potřeba.
+27. Odkaz „Všechny (13)“ na Dnes má výšku 15 px (viz bod 13).
+
+### Co prošlo
+
+- Šířka: scrollWidth = 375 na všech obrazovkách a v projektech (outer). Uvnitř iframe Rodokmen i Knižní nákupy scrollWidth = clientWidth = 351, žádný přetok.
+- Undefined, NaN, null, ISO data (2026-12-13 apod.) v textu sekcí Přehled, Dnes, Nákupy, Domácnost a Víc: nenalezeno. ISO data nejsou ani v projektech. Jediný výskyt je „(undefined)“ v LEGO hlídači (bod 2).
+- Angličtina v UI: jen položky z dat (bod 7). Rozhraní je česky.
+- Přehled: čísla odpovídají /api/prehled (Úkoly 13, Soutěže 161 hráno / 110 na los, Knihy 13, LEGO 0, výhry 2, úspěšnost 3,9 %, 550 Kč). Knihy 13 nalezeno odpovídá stránce projektu.
+- Dnes: „Všechny (13)“ vede na #/vic, Statistiky na #/vic. Rozbalovačka „Celý přehled“ se otevře i zavře. Checkboxy existují (neklikáno).
+- Nákupy: „Bez termínu (54)“ se rozbalí (klikem). Odkazy na Bazoš a Aukro jsou https (nevstupováno, jen URL): deti.bazos.cz/inzerat/…, aukro.cz/…, knihobot.cz/g/….
+- Domácnost: počet 24 a 5 po termínu sedí na seznamu (5 červených). „Další seznamy“ (Couple goals, FlashSport) se rozbalí.
+- Víc: „Hotovo“ se rozbalí. Checkboxy existují (28), neklikáno.
+- Projekty v rámečku: Rodokmen (iframe, /projekty/rodokmen/): všech 13 podstránek vrací 200 (rody, mapa, vejíř, předci, zápisy, hledat, hledáme, zajímavosti, rod/brukove, rod/vardasove). LEGO hlídač (/projekty/lego-hlidac/): 200. Knižní nákupy (/projekty/knizni-nakupy/): 200.
+- Zpět v projektu (šipka vlevo nahoře) vrací na #/prehled. Browser history vrací správně (nakupy → dnes → prehled → vic).
+- Tlačítko Obnovit (v hlavičce): načte znovu, čas „aktualizováno“ se změní (14:47 → 14:51).
+- Tmavý režim (Přehled, Víc): kontrast textu vs pozadí (výpočet WCAG) nad 4,5 : 1 u všech textových uzlů, 0 výjimek. Snímek v pořádku.
+
+### Snímky
+
+- screenshoty/kontrola-2026-12-13-prehled.jpg (světlý, Přehled)
+- screenshoty/kontrola-2026-12-13-dnes.jpg (světlý, Dnes)
+- screenshoty/kontrola-2026-12-13-nakupy.jpg (světlý, Nákupy)
+- screenshoty/kontrola-2026-12-13-domacnost.jpg (světlý, Domácnost)
+- screenshoty/kontrola-2026-12-13-vic.jpg (světlý, Víc)
+- screenshoty/kontrola-2026-12-13-rodokmen.jpg (světlý, projekt Rodokmen)
+- screenshoty/kontrola-2026-12-13-lego-hlidac.jpg (světlý, projekt LEGO hlídač)
+- screenshoty/kontrola-2026-12-13-knizni-nakupy.jpg (světlý, projekt Knižní nákupy)
+- screenshoty/kontrola-2026-12-13-prehled-tmavy.jpg (tmavý, Přehled)
+- screenshoty/kontrola-2026-12-13-vic-tmavy.jpg (tmavý, Víc)
+
+Pozn.: sekce LEGO a Knižní nákupy na Nákupech a v projektech je snímaná jen světle. Tmavý režim je u dvou obrazovek.
+
 ## 2026-12-13 · Přehled na mobilu (375×812)
 
 **Výsledek: prošlo, bez blokujících chyb.** Ostrý server 127.0.0.1:8765. Před testem tester odregistroval service worker (0) a smazal cache (0).

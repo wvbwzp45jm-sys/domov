@@ -51,12 +51,19 @@ def zmeneno(rel):
         return None
 
 
+# Seznamy z Připomínek, které do společné appky nepatří (Vojtova práce, CLAUDE.md pravidlo 5).
+SKRYTE_SEZNAMY = {"FlashSport"}
+
+
 def pripominky():
     text = cti("stav/pripominky.txt") or ""
     seznamy, akt = [], None
     for radek in text.splitlines():
         if radek.startswith("## "):
             akt = {"nazev": radek[3:].strip(), "polozky": []}
+            if akt["nazev"] in SKRYTE_SEZNAMY:
+                akt = None
+                continue
             seznamy.append(akt)
         elif radek.startswith("- ") and akt is not None:
             t = radek[2:].strip()
@@ -99,7 +106,8 @@ def upozorneni():
     out = []
     for p in sorted(glob.glob(os.path.join(MINIE, "stav", "upozorneni-*.txt"))):
         try:
-            out.append(open(p, encoding="utf-8", errors="replace").read(2000).strip())
+            with open(p, encoding="utf-8", errors="replace") as f:
+                out.append(f.read(2000).strip())
         except OSError:
             pass
     return [u for u in out if u]
@@ -439,10 +447,10 @@ def trezor():
     import urllib.request
     try:
         with urllib.request.urlopen("http://127.0.0.1:11434/api/version", timeout=2) as r:
-            v = json.loads(r.read().decode()).get("version")
-        return {"nazev": "Trezor (lokální model)", "kdy": "stále běží", "stav": "ok", "pozn": "Odpovídá (Ollama %s)." % v}
+            json.loads(r.read().decode())
+        return {"nazev": "Trezor (lokální model)", "kdy": "stále běží", "stav": "ok", "pozn": "Odpovídá."}
     except Exception:
-        return {"nazev": "Trezor (lokální model)", "kdy": "stále běží", "stav": "chyba", "pozn": "Neodpovídá na 127.0.0.1:11434."}
+        return {"nazev": "Trezor (lokální model)", "kdy": "stále běží", "stav": "chyba", "pozn": "Neodpovídá. Citlivé dokumenty teď nikdo nezpracuje."}
 
 
 def ulohy():
