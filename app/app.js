@@ -231,7 +231,13 @@ function sekcePrehled(d) {
 
   h += bezpecne("Rozcestník", () => {
     const dl = (href, ik, nazev, cislo, popis, kotva = "") =>
-      `<a href="${href}"${kotva ? ` data-kotva="${kotva}"` : ""}>${ikona(ik)}<span class="dl-hlava"><b class="dl-cislo">${cislo}</b>${esc(nazev)}</span><span>${esc(popis)}</span></a>`;
+      `<a href="${href}"${kotva ? ` data-kotva="${kotva}"` : ""}>${ikona(ik)}<span class="dl-hlava">${cislo !== "" ? `<b class="dl-cislo">${cislo}</b>` : ""}${esc(nazev)}</span><span>${esc(popis)}</span></a>`;
+    const vyhodneLego = (d.lego?.top || []).filter((i) => (i.marze ?? 0) >= 10).length;
+    const PROJ = {
+      "knizni-nakupy": () => d.knihy ? [d.knihy.nalezeno, "tipů k nákupu"] : ["", "výkup a prodej knih"],
+      "lego-hlidac": () => d.lego ? [vyhodneLego, "výhodných na Bazoši"] : ["", "hlídač cen"],
+      rodokmen: () => ["", "strom rodiny"],
+    };
     const rutinyPocet = u ? (u.claude.length + u.rutiny.length + (u.trezor ? 1 : 0)) : 0;
     return `<div class="dlazdice prehled-dlazdice">` + [
       dl("#/dnes", "dnes", "Dnes", dnes, dnes ? "věcí na dnešek" : "kalendář je volný"),
@@ -240,8 +246,10 @@ function sekcePrehled(d) {
       dl("#/domov", "domacnost", "Domácnost", prace.length, proslo ? `prací a oprav · ${proslo} po termínu` : "prací a oprav"),
       st ? dl("#/vic", "soutez", "Soutěže", cislo(st.hrano), `hráno · ${cislo(st.cekame)} čeká na los`, "souteze-stat") : "",
       dl("#/vic", "rutiny", "Rutiny", u ? (u.problemy.length || rutinyPocet) : "–", !u ? "přehled se nenačetl" : u.problemy.length ? "potřebují pozornost" : "běží v pořádku", "rutiny"),
-      dl("#/vic", "projekty", "Projekty", (d.projekty || []).length, "rodokmen, LEGO, knihy…", "projekty"),
-    ].join("") + `</div>`;
+    ].join("") + (d.projekty || []).map((p) => {
+      const [c, popis] = (PROJ[p.slozka] || (() => ["", "projekt"]))();
+      return dl(`/projekty/${esc(p.slozka)}/`, PROJEKT_IKONY[p.slozka] || "dokument", String(p.nazev).replace(/^\P{L}+/u, ""), c, popis);
+    }).join("") + `</div>`;
   });
 
   h += bezpecne("Čísla", () => {
