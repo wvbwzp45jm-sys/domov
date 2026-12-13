@@ -7,3 +7,5 @@
 | 2026-12-13 | Vojta | Úvodní stránka Přehled jako rozcestník s čísly, dlaždice rovnou na projekty („nechci překlikávat“) | rychlé rozcestí na mobilu |
 | 2026-12-13 | Vojta | Appka se vždy otevírá na Přehledu | stejný začátek pokaždé |
 | 2026-12-13 | Vojta | Štíhlý postup podle Studia: tester a designér, brány jen u větších věcí | kvalita bez zbytečné spotřeby limitů; Domov nemůže být produkt Studia, protože tam rodinné věci nepatří |
+| 2026-12-13 | Vojta | Karta „Pro Vojtu“ ve Víc zatím zůstává, jak je (vidí ji oba) | „Asi to tam nechej všechno zatím“ |
+| 2026-12-13 | Vojta | Seznam FlashSport zůstává skrytý, dokud Vojta neřekne, že je rodinný | pravidlo 5: práce do společné appky nepatří |

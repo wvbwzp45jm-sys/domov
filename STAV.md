@@ -12,8 +12,6 @@ Aktualizováno 13. 12. 2026.
 - Kontrola 13. 12. (tester 2×): opraveno LEGO (undefined, příležitosti jednotně), TV Sony, odkazy v přehledu soutěží, dotyk „Všechny“, Víc zkrácené (úlohy, rutiny a spotřeba v rozbalení, brzy výsledky 3 + další), projekty z Víc v appce, trezor bez technických údajů, seznam FlashSport skrytý. Knihy (&) a soutěže (Anička, „dnes“/„celkem“) opravily jejich relace.
 
 ## Čeká
-- Vojta: „Pro Vojtu“ ve Víc ukazuje oběma technické úkoly (sudo, cesty, IP Macu). Návrh: přepínač Vojta/Anička, nebo technické úkoly jen u Vojty (tester: blokuje).
-- Vojta: potvrdit skrytí seznamu FlashSport (vypadá jako práce).
 - Žargon v Rutinách a Spotřebě (Brána iMessage, Schvalovač, Sonnet/Opus): je to sbalené pro Vojtu, zatím nechávám.
 - Vojta: co myslí „používaností“ na Přehledu (teď podíl na limitu Claude; možnosti: zbytek 5h a týdenního limitu, jak často se appka otevírá). Odpověď přepošle hlavní Minie.
 - Duplicitní čísla LEGO a knih v kartě Čísla i v dlaždicích: nechat, nebo z karty vyhodit (Vojta).
