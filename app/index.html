@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Domov">
+<meta name="theme-color" content="#EEF1F3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0E1418" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/design-system/znak/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/design-system/znak/png/ikona-domov-180.png">
+<link rel="preload" href="/design-system/fonty/brico.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/design-system/tokeny.css">
+<link rel="stylesheet" href="/design-system/komponenty.css">
+<link rel="stylesheet" href="/app.css">
+<title>Domov</title>
+</head>
+<body>
+<div class="obrazovka">
+<header class="hlavicka">
+  <button id="zpet" class="tlacitko ikonove" aria-label="Zpět" hidden><svg class="ikona" aria-hidden="true"><use href="/design-system/ikony.svg#zpet"/></svg></button>
+  <div>
+    <h1 id="nadpis" tabindex="-1">Dnes</h1>
+    <p id="podnadpis" class="slabe"></p>
+  </div>
+  <button id="obnovit" class="tlacitko ikonove" aria-label="Obnovit"><svg class="ikona" aria-hidden="true"><use href="/design-system/ikony.svg#obnovit"/></svg></button>
+</header>
+<div id="offline" class="hlaska pozor" hidden></div>
+
+<main>
+  <section id="s-dnes" class="stranka" data-sekce="dnes" data-nazev="Dnes"><div class="karta"><span class="kostra nadpis"></span><span class="kostra"></span><span class="kostra"></span><span class="kostra kratka"></span></div></section>
+  <section id="s-nakupy" class="stranka" data-sekce="nakupy" data-nazev="Nákupy" hidden></section>
+  <section id="s-domov" class="stranka" data-sekce="domov" data-nazev="Domácnost" hidden></section>
+  <section id="s-vic" class="stranka" data-sekce="vic" data-nazev="Víc" hidden></section>
+  <section id="s-projekt" class="stranka" data-sekce="projekt" data-nazev="Projekt" hidden><iframe id="ramec" title="Projekt"></iframe></section>
+</main>
+</div>
+
+<nav class="lista" aria-label="Sekce">
+  <a href="#/dnes" data-sekce="dnes"><svg class="ikona" aria-hidden="true"><use href="/design-system/ikony.svg#dnes"/></svg>Dnes</a>
+  <a href="#/nakupy" data-sekce="nakupy"><svg class="ikona" aria-hidden="true"><use href="/design-system/ikony.svg#nakupy"/></svg>Nákupy</a>
+  <a href="#/domov" data-sekce="domov"><svg class="ikona" aria-hidden="true"><use href="/design-system/ikony.svg#domacnost"/></svg>Domácnost</a>
+  <a href="#/vic" data-sekce="vic"><svg class="ikona" aria-hidden="true"><use href="/design-system/ikony.svg#projekty"/></svg>Víc</a>
+</nav>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="/app.js"></script>
+</body>
+</html>

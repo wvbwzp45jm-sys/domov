@@ -1,0 +1,632 @@
+#!/usr/bin/python3 -I
+"""Domov: rodinná appka Minie. Server jen ze standardní knihovny Pythonu.
+
+Skoro jen čte. Data bere z ~/minie (stav/, data/, projekty/). Zapisuje jen dvě věci:
+odškrtnutí úkolu v data/ukoly-vojta.md (POST /api/ukol) a knižní nákupy v data/knihy.json (POST /api/knihy).
+Přehled úloh a rutin čte stav/ulohy.json, plisty cz.minie.*, logy rutin (jen čas a kód konce)
+a `launchctl list`; trezor jen pingne na /api/version.
+Servíruje jen soubory z povoleného seznamu (appka, vybrané projekty, design systém), nic z trezoru, rodiny ani logů.
+Výchozí adresa 127.0.0.1:8765. Do telefonů později přes Tailscale (viz NAVRH.md).
+"""
+import datetime, email.utils, fcntl, glob, http.server, json, os, re, sys, threading, urllib.parse
+
+MINIE = os.path.expanduser(os.environ.get("MINIE", "~/minie"))
+APP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "app")
+HOST = os.environ.get("DOMOV_HOST", "127.0.0.1")
+PORT = int(os.environ.get("DOMOV_PORT", "8765"))
+
+# Projekty, které appka smí ukázat (složka v ~/minie/projekty → název dlaždice).
+PROJEKTY = {
+    "rodokmen": "Rodokmen",
+    "lego-hlidac": "LEGO hlídač",
+    "knizni-nakupy": "Knižní nákupy",
+    "domacnost": "Návody k domu",
+}
+
+# Rodinný design systém (Smaragd): servíruje se jen ke čtení a jen tyhle typy souborů.
+DESIGN = os.path.join(MINIE, "projekty", "design-system")
+# Projekty, jejichž stránka není přímo ve složce projektu (sestavený web).
+# Rodokmen: Astro web sestavený s base /projekty/rodokmen/ do web/dist-domov.
+KORENY = {"rodokmen": os.path.join("web", "dist-domov")}
+
+
+def koren_projektu(k):
+    return os.path.join(MINIE, "projekty", k, KORENY.get(k, ""))
+DESIGN_PRIPONY = (".css", ".woff2", ".svg", ".png", ".html")
+
+
+def cti(rel, max_bytes=200_000):
+    p = os.path.join(MINIE, rel)
+    try:
+        with open(p, "r", encoding="utf-8", errors="replace") as f:
+            return f.read(max_bytes)
+    except OSError:
+        return None
+
+
+def zmeneno(rel):
+    try:
+        return datetime.datetime.fromtimestamp(os.path.getmtime(os.path.join(MINIE, rel))).isoformat(timespec="minutes")
+    except OSError:
+        return None
+
+
+def pripominky():
+    text = cti("stav/pripominky.txt") or ""
+    seznamy, akt = [], None
+    for radek in text.splitlines():
+        if radek.startswith("## "):
+            akt = {"nazev": radek[3:].strip(), "polozky": []}
+            seznamy.append(akt)
+        elif radek.startswith("- ") and akt is not None:
+            t = radek[2:].strip()
+            m = re.search(r"\(termín ([^)]+)\)", t)
+            akt["polozky"].append({
+                "text": re.sub(r"\s*\(termín [^)]+\)\s*(PROŠLÉ)?", "", t).strip(),
+                "termin": m.group(1) if m else None,
+                "proslo": t.endswith("PROŠLÉ"),
+            })
+    return seznamy
+
+
+def tv():
+    text = cti("data/ceny/tv-sony.md") or ""
+    radky = [r for r in text.splitlines() if re.match(r"- \d{4}-\d{2}-\d{2}", r)]
+    if not radky:
+        return None
+    casti = [c.strip() for c in radky[-1][2:].split("|")]
+    return {"datum": casti[0], "polozky": casti[1:], "pocet_mereni": len(radky)}
+
+
+def lego():
+    try:
+        with open(os.path.join(MINIE, "projekty/lego-hlidac/data.json"), encoding="utf-8") as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        return None
+    deals = sorted((i for i in d.get("items", []) if i.get("profit") and i.get("profit") > 0 and not i.get("skip")),
+                   key=lambda i: i["profit"], reverse=True)[:5]
+    return {
+        "aktualizace": (datetime.datetime.fromtimestamp(d["updated"]).strftime("%-d. %-m. %Y")
+                        if isinstance(d.get("updated"), (int, float)) else d.get("updated")),
+        "stats": d.get("stats"),
+        "top": [{"nazev": i.get("title"), "cena": i.get("price"), "zisk": round(i["profit"]),
+                 "marze": round(100 * (i.get("margin") or 0)), "url": i.get("url"), "deal": i.get("deal")} for i in deals],
+    }
+
+
+def upozorneni():
+    out = []
+    for p in sorted(glob.glob(os.path.join(MINIE, "stav", "upozorneni-*.txt"))):
+        try:
+            out.append(open(p, encoding="utf-8", errors="replace").read(2000).strip())
+        except OSError:
+            pass
+    return [u for u in out if u]
+
+
+def spotreba():
+    t = cti("stav/spotreba.json", 400_000)
+    try:
+        return json.loads(t) if t else None
+    except ValueError:
+        return None
+
+
+def ukoly_vojta():
+    """data/ukoly-vojta.md → [{skupina, text, kde, od, hotovo}]"""
+    out, sk = [], ""
+    for r in (cti("data/ukoly-vojta.md") or "").splitlines():
+        if r.startswith("## "):
+            sk = r[3:].strip()
+            continue
+        m = re.match(r"^- \[( |x)\] (.*)$", r)
+        if m:
+            casti = [c.strip() for c in m.group(2).split("|")]
+            out.append({"skupina": sk, "text": casti[0], "kde": casti[1] if len(casti) > 1 else "",
+                        "od": casti[2] if len(casti) > 2 else "", "hotovo": m.group(1) == "x"})
+    return out
+
+
+ZAMEK = threading.Lock()
+
+
+def odskrtni(text, hotovo):
+    """V data/ukoly-vojta.md přepne první úkol s daným textem na [x] / [ ]. Vrací True, když ho našel."""
+    p = os.path.join(MINIE, "data/ukoly-vojta.md")
+    with ZAMEK:
+        with open(p, encoding="utf-8") as f:
+            radky = f.read().split("\n")
+        for i, r in enumerate(radky):
+            m = re.match(r"^- \[( |x)\] (.*)$", r)
+            if m and m.group(2).split("|")[0].strip() == text:
+                radky[i] = "- [%s] %s" % ("x" if hotovo else " ", m.group(2))
+                tmp = p + ".tmp"
+                with open(tmp, "w", encoding="utf-8") as f:
+                    f.write("\n".join(radky))
+                os.replace(tmp, p)
+                return True
+    return False
+
+
+# ---------- Knižní nákupy: úložiště data/knihy.json ----------
+# Jediné místo se stavem knih. Zapisuje sem appka (stavy, hlášení, ruční knihy) a noční skript (nové tipy),
+# oba pod zámkem data/knihy.json.lock.
+KNIHY_KOLEKCE = ("books", "feedback")
+
+
+def knihy_nacti():
+    try:
+        with open(os.path.join(MINIE, "data/knihy.json"), encoding="utf-8") as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        d = {}
+    for k in KNIHY_KOLEKCE + ("meta",):
+        d.setdefault(k, {})
+    return d
+
+
+def knihy_zapis(cesta, op, data):
+    """op set = celý dokument, update = jen dané položky existujícího. Cesta kolekce/id."""
+    m = re.match(r"^(books|feedback)/([A-Za-z0-9_-]{1,80})$", cesta)
+    if not m or op not in ("set", "update") or not isinstance(data, dict):
+        return False
+    p = os.path.join(MINIE, "data/knihy.json")
+    with ZAMEK, open(p + ".lock", "w") as zamek:
+        fcntl.flock(zamek, fcntl.LOCK_EX)
+        # poškozený soubor nesmí jít přepsat prázdným
+        if os.path.exists(p):
+            with open(p, encoding="utf-8") as f:
+                json.load(f)
+        d = knihy_nacti()
+        kol, ident = m.groups()
+        if op == "update":
+            if ident not in d[kol]:
+                return False
+            d[kol][ident].update(data)
+        else:
+            d[kol][ident] = data
+        with open(p + ".tmp", "w", encoding="utf-8") as f:
+            json.dump(d, f, ensure_ascii=False, indent=1)
+        os.replace(p + ".tmp", p)
+    return True
+
+
+def knihy_prehled():
+    knihy = knihy_nacti()["books"]
+    nove = [b for b in knihy.values() if b.get("state") == "nalezeno"]
+    nove.sort(key=lambda b: b.get("profit") or 0, reverse=True)
+    return {"celkem": len(knihy), "nalezeno": len(nove),
+            "top": [{k: b.get(k) for k in ("title", "source", "askPrice", "profit", "tier", "auction", "auctionEnd", "listingUrl")}
+                    for b in nove[:6]]}
+
+
+# ---------- Úlohy a rutiny: přehled a kontrola zdraví ----------
+# Plánované úlohy Claude: snímek stav/ulohy.json (každou hodinu ho píše úloha prehled-uloh).
+# Rutiny launchd: plisty cz.minie.* v ~/Library/LaunchAgents, jejich logy v ~/minie/logy a `launchctl list`.
+# Stav: ok / pozor / chyba / vypnuto / ceka (zatím neběželo).
+
+DNY = ["ne", "po", "út", "st", "čt", "pá", "so"]
+
+
+def _pole(text, lo, hi):
+    vals = set()
+    for cast in text.split(","):
+        krok = 1
+        if "/" in cast:
+            cast, k = cast.split("/", 1)
+            krok = int(k)
+        if cast == "*":
+            a, b = lo, hi
+        elif "-" in cast:
+            a, b = (int(x) for x in cast.split("-", 1))
+        else:
+            a = b = int(cast)
+        vals.update(range(a, b + 1, krok))
+    return vals
+
+
+def cron_rozbor(cron):
+    try:
+        m, h, dom, mon, dow = cron.split()
+        d = _pole(dow, 0, 7)
+        if 7 in d:
+            d.add(0)
+        return _pole(m, 0, 59), _pole(h, 0, 23), _pole(dom, 1, 31), _pole(mon, 1, 12), d, dom == "*", dow == "*"
+    except (ValueError, AttributeError):
+        return None
+
+
+def cron_predchozi(cron, ted):
+    """Poslední čas <= ted, kdy měl cron spustit (hledá 8 dní zpět)."""
+    r = cron_rozbor(cron)
+    if not r:
+        return None
+    M, H, DOM, MON, DOW, dom_vse, dow_vse = r
+    t = ted.replace(second=0, microsecond=0)
+    konec = t - datetime.timedelta(days=8)
+    while t > konec:
+        cdow = (t.weekday() + 1) % 7
+        if dom_vse or dow_vse:
+            den_ok = (t.day in DOM) and (cdow in DOW)
+        else:
+            den_ok = (t.day in DOM) or (cdow in DOW)
+        if not (den_ok and t.month in MON):
+            t = t.replace(hour=0, minute=0) - datetime.timedelta(minutes=1)
+            continue
+        if t.hour not in H:
+            t = t.replace(minute=0) - datetime.timedelta(minutes=1)
+            continue
+        if t.minute in M:
+            return t
+        t -= datetime.timedelta(minutes=1)
+    return None
+
+
+def cron_cesky(cron):
+    r = cron_rozbor(cron or "")
+    if not r:
+        return cron or "jednorázově"
+    m, h, _, _, dow, _, dow_vse = r
+    if len(h) == 24:
+        return "každou hodinu v :%02d" % min(m) if len(m) == 1 else "několikrát za hodinu"
+    cas = ", ".join("%d:%02d" % (hh, mm) for hh in sorted(h) for mm in sorted(m))
+    d = sorted(dow - {7})
+    if dow_vse or len(d) == 7:
+        dny = "denně"
+    elif d == [1, 2, 3, 4, 5]:
+        dny = "po–pá"
+    elif d == [0, 6]:
+        dny = "so, ne"
+    else:
+        dny = ", ".join(DNY[x] for x in d)
+    return "%s %s" % (dny, cas)
+
+
+def _cas(s):
+    if not s:
+        return None
+    try:
+        t = datetime.datetime.fromisoformat(str(s).replace("Z", "+00:00"))
+        return t.astimezone() if t.tzinfo else t.astimezone()
+    except ValueError:
+        return None
+
+
+def _iso(t):
+    return t.astimezone().isoformat(timespec="minutes") if t else None
+
+
+TOLERANCE = datetime.timedelta(minutes=40)  # úlohy Claude startují s posunem až několik minut
+
+
+def ulohy_claude(ted):
+    t = cti("stav/ulohy.json", 200_000)
+    try:
+        d = json.loads(t) if t else None
+    except ValueError:
+        d = None
+    if not d:
+        return {"cas": None, "stary": True, "ulohy": []}
+    snimek = _cas(d.get("cas")) or ted
+    out = []
+    for u in d.get("ulohy", []):
+        posledni = _cas(u.get("posledni"))
+        ocekavano = cron_predchozi(u.get("cron") or "", snimek - TOLERANCE)
+        stav, pozn = "ok", u.get("souhrn") or ""
+        if not u.get("zapnuto", True):
+            stav, pozn = "vypnuto", "Vypnutá."
+        elif u.get("stav") == "failed":
+            stav = "chyba"
+        elif u.get("stav") == "running":
+            stav, pozn = "ok", "Právě běží."
+        elif ocekavano and (not posledni or posledni < ocekavano - datetime.timedelta(minutes=5)):
+            stav = "pozor" if posledni else "ceka"
+            pozn = "Neproběhla v %s." % ocekavano.strftime("%-d. %-m. %-H:%M") if posledni else "Zatím neběžela."
+        elif not posledni:
+            stav, pozn = "ceka", "Zatím neběžela."
+        out.append({"id": u.get("id"), "nazev": u.get("nazev") or u.get("id"), "kdy": cron_cesky(u.get("cron")),
+                    "posledni": _iso(posledni), "dalsi": _iso(_cas(u.get("dalsi"))), "stav": stav, "pozn": pozn[:160]})
+    return {"cas": _iso(snimek), "stary": (ted - snimek) > datetime.timedelta(hours=4), "ulohy": out}
+
+
+RUTINY_NAZVY = {
+    "domov": "Appka Domov", "kanal": "Brána iMessage", "schvalovac": "Schvalovač rutin",
+    "strazce": "Strážce (hlídá aplikace)", "souhrn": "Ranní souhrn (skript)", "ceny": "Pondělní ceny",
+    "test-exportu": "Test exportu po startu", "homeassistant": "Home Assistant", "souteze": "Soutěže (skript)", "diagnostika": "Diagnostika",
+}
+
+
+def _launchctl():
+    try:
+        import subprocess
+        v = subprocess.run(["/bin/launchctl", "list"], capture_output=True, text=True, timeout=5).stdout
+    except Exception:
+        return {}
+    out = {}
+    for r in v.splitlines()[1:]:
+        c = r.split("\t")
+        if len(c) == 3 and c[2].startswith("cz.minie."):
+            out[c[2]] = {"pid": None if c[0] == "-" else c[0], "kod": c[1]}
+    return out
+
+
+def _plan_launchd(d):
+    if d.get("KeepAlive"):
+        return "stále běží", None, None
+    if d.get("StartInterval"):
+        n = int(d["StartInterval"])
+        return ("každých %d min" % (n // 60) if n < 3600 else "každé %d h" % (n // 3600)), None, n
+    sci = d.get("StartCalendarInterval")
+    if sci:
+        sci = sci if isinstance(sci, list) else [sci]
+        casy = {}
+        for x in sci:
+            casy.setdefault("%d:%02d" % (x.get("Hour", 0), x.get("Minute", 0)), []).append(x.get("Weekday"))
+        popis = []
+        for cas, dny in casy.items():
+            dny = sorted({7 if w is None else (0 if w == 7 else w) for w in dny})
+            if 7 in dny:
+                popis.append("denně " + cas)
+            elif dny == [1, 2, 3, 4, 5]:
+                popis.append("po–pá " + cas)
+            elif dny == [0, 6]:
+                popis.append("so, ne " + cas)
+            else:
+                popis.append(", ".join(DNY[w] for w in dny) + " " + cas)
+        # cron pro výpočet předchozího spuštění
+        crony = ["%d %d * * %s" % (x.get("Minute", 0), x.get("Hour", 0), "*" if x.get("Weekday") is None else x["Weekday"]) for x in sci]
+        return "; ".join(popis), crony, None
+    if d.get("RunAtLoad"):
+        return "po startu Macu", None, None
+    return "?", None, None
+
+
+def rutiny_launchd(ted):
+    import plistlib
+    lc = _launchctl()
+    out = []
+    for p in sorted(glob.glob(os.path.expanduser("~/Library/LaunchAgents/cz.minie.*.plist"))):
+        try:
+            with open(p, "rb") as f:
+                d = plistlib.load(f)
+        except Exception:
+            continue
+        label = d.get("Label", os.path.basename(p)[:-6])
+        jmeno = label.replace("cz.minie.", "")
+        kdy, crony, interval = _plan_launchd(d)
+        log = os.path.join(MINIE, "logy", jmeno + ".log")
+        try:
+            posledni = datetime.datetime.fromtimestamp(os.path.getmtime(log)).astimezone()
+        except OSError:
+            posledni = None
+        try:
+            with open(log, encoding="utf-8", errors="replace") as f:
+                f.seek(max(0, os.path.getsize(log) - 4000))
+                konec = f.read()
+        except OSError:
+            konec = ""
+        kody = re.findall(r"\(kód (\d+)\)|^kód (\d+)$", konec, re.M)
+        posl_kod = next((a or b for a, b in reversed(kody)), None) if kody else None
+        info = lc.get(label)
+        stav, pozn = "ok", ""
+        if jmeno == "domov":
+            pozn = "Tahle appka, právě odpovídá."
+        elif d.get("KeepAlive") and info is not None and not info["pid"]:
+            stav, pozn = "chyba", "Neběží (poslední kód %s)." % info["kod"]
+        elif crony:
+            ocek = max(filter(None, (cron_predchozi(c, ted - datetime.timedelta(minutes=10)) for c in crony)), default=None)
+            nainst = datetime.datetime.fromtimestamp(os.path.getmtime(p)).astimezone()
+            if ocek and ocek > nainst and (not posledni or posledni < ocek):
+                stav, pozn = "pozor", "Neproběhla v %s." % ocek.strftime("%-d. %-m. %-H:%M")
+            elif not posledni:
+                stav, pozn = "ceka", "Zatím neběžela."
+        elif interval:
+            if not posledni or (ted - posledni).total_seconds() > interval * 2.5:
+                stav, pozn = "pozor", "Dlouho se neozvala."
+        if stav == "ok" and posl_kod not in (None, "0"):
+            stav, pozn = "chyba", "Poslední běh skončil kódem %s." % posl_kod
+        if stav == "ok" and info and info["kod"] not in ("0", "-") and not info["pid"] and not d.get("KeepAlive"):
+            stav, pozn = "chyba", "Poslední běh skončil kódem %s." % info["kod"]
+        if info and info["pid"] and not pozn:
+            pozn = "Běží."
+        out.append({"id": label, "nazev": RUTINY_NAZVY.get(jmeno, jmeno), "kdy": kdy, "posledni": _iso(posledni),
+                    "stav": stav, "pozn": pozn})
+    return {"launchctl": bool(lc), "rutiny": out}
+
+
+def trezor():
+    import urllib.request
+    try:
+        with urllib.request.urlopen("http://127.0.0.1:11434/api/version", timeout=2) as r:
+            v = json.loads(r.read().decode()).get("version")
+        return {"nazev": "Trezor (lokální model)", "kdy": "stále běží", "stav": "ok", "pozn": "Odpovídá (Ollama %s)." % v}
+    except Exception:
+        return {"nazev": "Trezor (lokální model)", "kdy": "stále běží", "stav": "chyba", "pozn": "Neodpovídá na 127.0.0.1:11434."}
+
+
+def ulohy():
+    ted = datetime.datetime.now().astimezone()
+    c, l = ulohy_claude(ted), rutiny_launchd(ted)
+    vse = c["ulohy"] + l["rutiny"] + [trezor()]
+    problemy = sum(1 for x in vse if x["stav"] in ("chyba", "pozor")) + (1 if c["stary"] else 0)
+    return {"claude": c, "launchd": l, "trezor": vse[-1], "problemy": problemy, "ted": _iso(ted)}
+
+
+def souteze_stat():
+    """Statistiky soutěží: zapisuje je relace Soutěže z trackeru (Google Sheets) do stav/souteze-statistiky.json."""
+    t = cti("stav/souteze-statistiky.json", 300_000)
+    try:
+        return json.loads(t) if t else None
+    except ValueError:
+        return None
+
+
+def prehled():
+    return {
+        "ukoly_vojta": ukoly_vojta(),
+        "ulohy": ulohy(),
+        "spotreba": spotreba(),
+        "ted": datetime.datetime.now().isoformat(timespec="minutes"),
+        "pocasi": (cti("stav/pocasi-dnes.txt") or "").strip() or None,
+        "kalendar": [r[2:] for r in (cti("stav/kalendar-dnes.txt") or "").splitlines() if r.startswith("- ")],
+        "pripominky": pripominky(),
+        "souteze": cti("stav/souteze-dnes.md"),
+        "souteze_cas": zmeneno("stav/souteze-dnes.md"),
+        "souteze_stat": souteze_stat(),
+        "tv": tv(),
+        "soundbary": None if cti("data/ceny/soundbary.md") is None else True,
+        "lego": lego(),
+        "knihy": knihy_prehled(),
+        "upozorneni": upozorneni(),
+        "export_cas": (cti("stav/export-domaci.cas") or "").strip() or None,
+        "projekty": [{"slozka": k, "nazev": v} for k, v in PROJEKTY.items()
+                     if os.path.isfile(os.path.join(koren_projektu(k), "index.html"))],
+    }
+
+
+def bezpecna_cesta(koren, rel):
+    """Cesta uvnitř kořene, jinak None (žádné ../ ani odkazy ven)."""
+    koren = os.path.realpath(koren)
+    p = os.path.realpath(os.path.join(koren, rel))
+    return p if p == koren or p.startswith(koren + os.sep) else None
+
+
+class Obsluha(http.server.SimpleHTTPRequestHandler):
+    server_version = "Domov/0.2"
+    extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map,
+                      ".woff2": "font/woff2", ".webmanifest": "application/manifest+json", ".svg": "image/svg+xml"}
+
+    def log_message(self, fmt, *args):
+        sys.stderr.write("%s %s\n" % (datetime.datetime.now().strftime("%F %T"), fmt % args))
+
+    def end_headers(self):
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Cache-Control", getattr(self, "_cache", "no-store"))
+        super().end_headers()
+
+    def json(self, data, kod=200):
+        b = json.dumps(data, ensure_ascii=False).encode()
+        self.send_response(kod)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(b)))
+        self.end_headers()
+        self.wfile.write(b)
+
+    def do_GET(self):
+        cesta = urllib.parse.unquote(urllib.parse.urlsplit(self.path).path)
+        if cesta == "/api/prehled":
+            return self.json(prehled())
+        if cesta == "/api/knihy":
+            return self.json(knihy_nacti())
+        if cesta.startswith("/design-system/"):
+            p = bezpecna_cesta(DESIGN, cesta[len("/design-system/"):])
+            if p is None or not p.endswith(DESIGN_PRIPONY):
+                return self.send_error(404)
+        elif cesta.startswith("/projekty/"):
+            casti = cesta[len("/projekty/"):].split("/", 1)
+            if casti[0] not in PROJEKTY:
+                return self.send_error(404)
+            koren = koren_projektu(casti[0])
+            p = bezpecna_cesta(koren, casti[1] if len(casti) > 1 else "")
+        else:
+            p = bezpecna_cesta(APP, cesta.lstrip("/"))
+        if p is None:
+            return self.send_error(404)
+        if os.path.isdir(p):
+            if not cesta.endswith("/"):
+                self.send_response(301)
+                self.send_header("Location", cesta + "/")
+                return self.end_headers()
+            p = os.path.join(p, "index.html")
+        if not os.path.isfile(p) or os.path.basename(p).startswith("."):
+            return self.send_error(404)
+        self.path = "/"  # obsah posíláme sami, ne přes translate_path
+        try:
+            f = open(p, "rb")
+        except OSError:
+            return self.send_error(404)
+        with f:
+            data = f.read()
+        # Cache: písma a obrázky natrvalo, ostatní soubory se ověří (304), API zůstává no-store.
+        if p.endswith((".woff2", ".png")):
+            self._cache = "public, max-age=31536000, immutable"
+        else:
+            self._cache = "no-cache"
+        zmena = email.utils.formatdate(int(os.path.getmtime(p)), usegmt=True)
+        if self.headers.get("If-Modified-Since") == zmena:
+            self.send_response(304)
+            self.send_header("Last-Modified", zmena)
+            return self.end_headers()
+        self.send_response(200)
+        self.send_header("Content-Type", self.guess_type(p))
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Last-Modified", zmena)
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_HEAD(self):
+        self.send_error(405)
+
+    def do_POST(self):
+        cesta = urllib.parse.urlsplit(self.path).path
+        if cesta not in ("/api/ukol", "/api/knihy"):
+            return self.send_error(405)
+        # Jen z vlastní stránky: JSON a Origin (pokud je) ze stejného hostitele.
+        origin = self.headers.get("Origin")
+        if origin and urllib.parse.urlsplit(origin).netloc != self.headers.get("Host"):
+            return self.send_error(403)
+        if not (self.headers.get("Content-Type") or "").startswith("application/json"):
+            return self.send_error(415)
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+            d = json.loads(self.rfile.read(min(n, 50_000)) or b"{}")
+            if cesta == "/api/knihy":
+                ok = knihy_zapis(str(d["path"]), str(d["op"]), d["data"])
+                return self.json({"ok": ok}, 200 if ok else 400)
+            text, hotovo = str(d["text"]), bool(d["hotovo"])
+        except (ValueError, KeyError, TypeError):
+            return self.send_error(400)
+        if not odskrtni(text, hotovo):
+            return self.json({"ok": False, "chyba": "úkol nenalezen"}, 404)
+        return self.json({"ok": True})
+
+
+def hlidej_kod(srv, interval=3):
+    """Samonačtení: když se změní server.py, ověří, že jde přeložit, a server se v klidu
+    spustí znovu sám (stejný proces, launchd nic nepozná). Rozbitý kód se nenačte, běží dál starý.
+    Díky tomu po úpravách Domova není potřeba restart v účtu správce."""
+    soubor = os.path.abspath(__file__)
+    puvodni = os.stat(soubor).st_mtime
+    while True:
+        threading.Event().wait(interval)
+        try:
+            zmena = os.stat(soubor).st_mtime
+            if zmena == puvodni:
+                continue
+            threading.Event().wait(1)  # ať je soubor dopsaný
+            with open(soubor, encoding="utf-8") as f:
+                compile(f.read(), soubor, "exec")
+        except SyntaxError as e:
+            print(f"server.py má chybu, běží dál stará verze: {e}", flush=True)
+            puvodni = zmena
+            continue
+        except OSError:
+            continue
+        print("server.py se změnil, načítám novou verzi", flush=True)
+        hlidej_kod.znovu = True
+        srv.shutdown()  # serve_forever v hlavním vlákně skončí a to spustí novou verzi
+        return
+
+
+if __name__ == "__main__":
+    http.server.ThreadingHTTPServer.allow_reuse_address = True
+    srv = http.server.ThreadingHTTPServer((HOST, PORT), Obsluha)
+    print(f"Domov běží na http://{HOST}:{PORT}/ (data z {MINIE})", flush=True)
+    if os.environ.get("DOMOV_SAMONACTENI", "1") == "1":
+        threading.Thread(target=hlidej_kod, args=(srv,), daemon=True).start()
+    srv.serve_forever()
+    if getattr(hlidej_kod, "znovu", False):
+        srv.server_close()
+        os.execv(sys.executable, [sys.executable, "-I", os.path.abspath(__file__)] + sys.argv[1:])

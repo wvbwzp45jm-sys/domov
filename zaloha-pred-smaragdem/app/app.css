@@ -1,0 +1,109 @@
+:root {
+  --pozadi: #f6f3ee;
+  --karta: #ffffff;
+  --text: #22201c;
+  --slabe: #6f6a62;
+  --linka: #e6e0d6;
+  --akcent: #2f6b4f;
+  --varovani: #b4532a;
+  --ok: #2f6b4f;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --pozadi: #1b1a18;
+    --karta: #262421;
+    --text: #efebe4;
+    --slabe: #a39d93;
+    --linka: #38352f;
+    --akcent: #7fc4a0;
+    --varovani: #f0a07a;
+    --ok: #7fc4a0;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  font: 16px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  background: var(--pozadi);
+  color: var(--text);
+  padding: env(safe-area-inset-top) 0 calc(72px + env(safe-area-inset-bottom));
+}
+.hlava {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 16px 18px 4px; max-width: 720px; margin: 0 auto;
+}
+h1 { font-size: 28px; margin: 0; letter-spacing: -0.02em; }
+h2 { font-size: 17px; margin: 0 0 8px; }
+h3 { font-size: 15px; margin: 12px 0 4px; color: var(--slabe); font-weight: 600; }
+p { margin: 4px 0; }
+a { color: var(--akcent); }
+.slabe { color: var(--slabe); font-size: 14px; }
+main { max-width: 720px; margin: 0 auto; padding: 8px 12px; }
+.karta {
+  background: var(--karta); border: 1px solid var(--linka); border-radius: 14px;
+  padding: 14px 16px; margin: 10px 0;
+}
+.karta.varovani { border-color: var(--varovani); }
+.radek { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-top: 1px solid var(--linka); }
+.radek:first-of-type { border-top: 0; }
+.radek .vpravo { color: var(--slabe); white-space: nowrap; font-size: 14px; }
+.proslo { color: var(--varovani); }
+ul { margin: 4px 0; padding-left: 20px; }
+li { margin: 3px 0; }
+.stitek {
+  display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 99px;
+  border: 1px solid var(--linka); color: var(--slabe); margin-left: 6px;
+}
+.cisla { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 8px; margin: 8px 0; }
+.cislo { text-align: center; padding: 8px; border-radius: 10px; background: var(--pozadi); }
+.cislo b { display: block; font-size: 20px; }
+.cislo span { font-size: 12px; color: var(--slabe); }
+.tlacitko {
+  border: 1px solid var(--linka); background: var(--karta); color: var(--text);
+  border-radius: 99px; padding: 6px 14px; font-size: 18px;
+}
+.dlazdice { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.dlazdice a {
+  display: block; text-decoration: none; color: var(--text);
+  background: var(--karta); border: 1px solid var(--linka); border-radius: 14px; padding: 16px; font-weight: 600;
+}
+.listy {
+  position: fixed; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-around;
+  background: color-mix(in srgb, var(--karta) 92%, transparent); backdrop-filter: blur(12px);
+  border-top: 1px solid var(--linka); padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
+}
+.listy a {
+  flex: 1; text-align: center; text-decoration: none; color: var(--slabe); font-size: 11px;
+  display: flex; flex-direction: column; align-items: center; gap: 1px;
+}
+.listy a span { font-size: 22px; }
+.listy a.aktivni { color: var(--akcent); font-weight: 600; }
+.md p, .md li { font-size: 15px; }
+details summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
+
+/* Spotřeba */
+.pruh { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 4px 0; font-size: 15px; }
+.pruh .vpravo { color: var(--slabe); font-size: 14px; }
+.pruh-pozadi { grid-column: 1 / -1; height: 8px; border-radius: 4px; background: var(--pozadi); overflow: hidden; }
+.pruh-pozadi div { height: 100%; border-radius: 4px; }
+.sloupce { display: flex; align-items: flex-end; gap: 6px; height: 120px; padding-top: 4px; }
+.sloupec { flex: 1; display: flex; flex-direction: column; align-items: center; height: 100%; justify-content: flex-end; }
+.sloupec-telo { width: 100%; max-width: 36px; display: flex; flex-direction: column-reverse; border-radius: 4px; overflow: hidden; min-height: 2px; }
+.sloupec span { font-size: 11px; color: var(--slabe); margin-top: 2px; }
+
+/* Odškrtávací úkoly pro Vojtu */
+.ukol { cursor: pointer; align-items: flex-start; }
+.ukol input { width: 20px; height: 20px; margin: 0 8px 0 0; vertical-align: -4px; accent-color: currentColor; }
+.ukol.hotovo span:first-child { text-decoration: line-through; opacity: .6; }
+details summary { cursor: pointer; padding: 6px 0; }
+
+/* Úlohy a rutiny */
+.ok { color: var(--ok); }
+.uloha { border-top: 1px solid var(--linka); padding: 4px 0; }
+.uloha:first-of-type { border-top: 0; }
+.uloha .radek { border-top: 0; padding: 2px 0; }
+.uloha p.slabe { margin: 0 0 4px; font-size: 13px; }
+.uloha.stav-chyba b { color: var(--varovani); }
+.uloha.stav-pozor b { color: var(--varovani); }

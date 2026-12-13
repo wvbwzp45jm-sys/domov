@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Domov">
+<meta name="theme-color" content="#f6f3ee" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1b1a18" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="ikona.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="ikona.svg">
+<link rel="stylesheet" href="app.css">
+<title>Domov</title>
+</head>
+<body>
+<header class="hlava">
+  <div>
+    <h1>Domov</h1>
+    <p id="datum" class="slabe"></p>
+  </div>
+  <button id="obnovit" class="tlacitko" aria-label="Obnovit">↻</button>
+</header>
+
+<main>
+  <section id="dnes" class="stranka" data-nazev="Dnes"></section>
+  <section id="nakupy" class="stranka" data-nazev="Nákupy" hidden></section>
+  <section id="hlidace" class="stranka" data-nazev="Hlídače" hidden></section>
+  <section id="domacnost" class="stranka" data-nazev="Domácnost" hidden></section>
+  <section id="projekty" class="stranka" data-nazev="Projekty" hidden></section>
+  <section id="rutiny" class="stranka" data-nazev="Rutiny" hidden></section>
+</main>
+
+<nav class="listy" aria-label="Sekce">
+  <a href="#dnes"><span>☀️</span>Dnes</a>
+  <a href="#nakupy"><span>🛒</span>Nákupy</a>
+  <a href="#hlidace"><span>🔎</span>Hlídače</a>
+  <a href="#domacnost"><span>🏠</span>Domácnost</a>
+  <a href="#projekty"><span>🗂️</span>Projekty</a>
+  <a href="#rutiny"><span>🩺</span>Rutiny</a>
+</nav>
+
+<script src="app.js"></script>
+</body>
+</html>
