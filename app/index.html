@@ -23,7 +23,7 @@
 <header class="hlavicka">
   <button id="zpet" class="tlacitko ikonove" aria-label="Zpět" hidden><svg class="ikona" aria-hidden="true"><use href="/design-system/ikony.svg#zpet"/></svg></button>
   <div>
-    <h1 id="nadpis" tabindex="-1">Dnes</h1>
+    <h1 id="nadpis" tabindex="-1">Domov</h1>
     <p id="podnadpis" class="slabe"></p>
   </div>
   <button id="obnovit" class="tlacitko ikonove" aria-label="Obnovit"><svg class="ikona" aria-hidden="true"><use href="/design-system/ikony.svg#obnovit"/></svg></button>
@@ -31,7 +31,8 @@
 <div id="offline" class="hlaska pozor" hidden></div>
 
 <main>
-  <section id="s-dnes" class="stranka" data-sekce="dnes" data-nazev="Dnes"><div class="karta"><span class="kostra nadpis"></span><span class="kostra"></span><span class="kostra"></span><span class="kostra kratka"></span></div></section>
+  <section id="s-prehled" class="stranka" data-sekce="prehled" data-nazev="Domov"><div class="karta"><span class="kostra nadpis"></span><span class="kostra"></span><span class="kostra"></span><span class="kostra kratka"></span></div></section>
+  <section id="s-dnes" class="stranka" data-sekce="dnes" data-nazev="Dnes" hidden></section>
   <section id="s-nakupy" class="stranka" data-sekce="nakupy" data-nazev="Nákupy" hidden></section>
   <section id="s-domov" class="stranka" data-sekce="domov" data-nazev="Domácnost" hidden></section>
   <section id="s-vic" class="stranka" data-sekce="vic" data-nazev="Víc" hidden></section>
@@ -40,6 +41,7 @@
 </div>
 
 <nav class="lista" aria-label="Sekce">
+  <a href="#/prehled" data-sekce="prehled"><svg class="ikona" aria-hidden="true"><use href="/design-system/ikony.svg#kocka"/></svg>Přehled</a>
   <a href="#/dnes" data-sekce="dnes"><svg class="ikona" aria-hidden="true"><use href="/design-system/ikony.svg#dnes"/></svg>Dnes</a>
   <a href="#/nakupy" data-sekce="nakupy"><svg class="ikona" aria-hidden="true"><use href="/design-system/ikony.svg#nakupy"/></svg>Nákupy</a>
   <a href="#/domov" data-sekce="domov"><svg class="ikona" aria-hidden="true"><use href="/design-system/ikony.svg#domacnost"/></svg>Domácnost</a>

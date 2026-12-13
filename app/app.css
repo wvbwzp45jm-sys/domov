@@ -61,3 +61,11 @@ a.radek .vpravo { color: var(--hlavni); }
 .hlavicka:has(#zpet:not([hidden])) { justify-content: flex-start; }
 .hlavicka:has(#zpet:not([hidden])) #obnovit { margin-left: auto; }
 #ramec { display: block; width: 100%; height: calc(100dvh - 190px); border: 0; border-radius: var(--zaobleni-l); background: var(--plocha); }
+
+/* Přehled: dlaždice rozcestníku s hlavním číslem (dvě vedle sebe i na úzkém mobilu) */
+.prehled-dlazdice { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+.prehled-dlazdice a { gap: var(--m-1); padding: var(--m-3); }
+.prehled-dlazdice .dl-hlava { display: flex; flex-direction: column; color: var(--text); font-weight: var(--vaha-silna); font-size: var(--vel-ms); }
+.prehled-dlazdice .dl-cislo { font: 600 var(--vel-cislo)/1.1 var(--pismo-cisla); letter-spacing: -0.03em; }
+.prehled-dlazdice a:last-child:nth-child(odd) { grid-column: 1 / -1; }
+#zpet[hidden] { display: none; }

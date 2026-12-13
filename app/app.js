@@ -206,6 +206,66 @@ function ulohaRadek(x) {
     <p class="slabe">${esc(STAV[x.stav] || x.stav)} · ${esc(casy)}${x.pozn ? `<br>${esc(x.pozn)}` : ""}</p></div>`;
 }
 
+// ---------- Sekce: Přehled (úvodní rozcestník) ----------
+function sekcePrehled(d) {
+  const u = ulohy(d.ulohy);
+  const seznamy = Object.fromEntries((d.pripominky || []).map((x) => [x.nazev, x.polozky]));
+  const zbyva = (d.ukoly_vojta || []).filter((x) => !x.hotovo);
+  const osa = casovaOsa(d);
+  const dnes = osa.filter((p) => p.poradi <= 1).length;
+  const nakup = (seznamy["Nákupy"] || []).length;
+  const prace = [...(seznamy["Domácí práce"] || []), ...(seznamy["Opravit"] || [])];
+  const proslo = prace.filter((p) => p.proslo).length;
+  const st = d.souteze_stat?.celkem;
+  const poc = pocasiText(d.pocasi);
+  let h = "";
+
+  h += bezpecne("Souhrn", () => {
+    const den = new Date().getHours() < 10 ? "Dobré ráno" : new Date().getHours() < 18 ? "Ahoj" : "Dobrý večer";
+    return `<div class="karta zvyraznena souhrn"><img src="/design-system/znak/znak.svg" alt=""><p><b>${den}.</b> ${esc([
+      zbyva.length ? `${mnozne(zbyva.length, "věc čeká", "věci čekají", "věcí čeká")} na tebe` : "nic na tebe nečeká",
+      dnes ? `${mnozne(dnes, "věc", "věci", "věcí")} na dnešek` : "dnes nic v kalendáři", poc].filter(Boolean).join(" · "))}</p></div>`;
+  });
+
+  if (u && u.problemy.length) h += bezpecne("Rutiny", () => `<div class="hlaska pozor">${ikona("pozor")}<span>${esc(mnozne(u.problemy.length, "rutina potřebuje", "rutiny potřebují", "rutin potřebuje"))} pozornost. <a href="#/vic" data-kotva="rutiny">Podrobnosti</a></span></div>`);
+
+  h += bezpecne("Rozcestník", () => {
+    const dl = (href, ik, nazev, cislo, popis, kotva = "") =>
+      `<a href="${href}"${kotva ? ` data-kotva="${kotva}"` : ""}>${ikona(ik)}<span class="dl-hlava"><b class="dl-cislo">${cislo}</b>${esc(nazev)}</span><span>${esc(popis)}</span></a>`;
+    const rutinyPocet = u ? (u.claude.length + u.rutiny.length + (u.trezor ? 1 : 0)) : 0;
+    return `<div class="dlazdice prehled-dlazdice">` + [
+      dl("#/dnes", "dnes", "Dnes", dnes, dnes ? "věcí na dnešek" : "kalendář je volný"),
+      dl("#/vic", "ukol", "Úkoly", zbyva.length, zbyva.length ? "čeká na Vojtu" : "všechno hotovo", "ukoly"),
+      dl("#/nakupy", "nakupy", "Nákupy", nakup, nakup ? "na nákupním seznamu" : "seznam je prázdný"),
+      dl("#/domov", "domacnost", "Domácnost", prace.length, proslo ? `prací a oprav · ${proslo} po termínu` : "prací a oprav"),
+      st ? dl("#/vic", "soutez", "Soutěže", cislo(st.hrano), `hráno · ${cislo(st.cekame)} čeká na los`, "souteze-stat") : "",
+      dl("#/vic", "rutiny", "Rutiny", u ? (u.problemy.length || rutinyPocet) : "–", !u ? "přehled se nenačetl" : u.problemy.length ? "potřebují pozornost" : "běží v pořádku", "rutiny"),
+      dl("#/vic", "projekty", "Projekty", (d.projekty || []).length, "rodokmen, LEGO, knihy…", "projekty"),
+    ].join("") + `</div>`;
+  });
+
+  h += bezpecne("Čísla", () => {
+    const vyhodne = (d.lego?.top || []).filter((i) => (i.marze ?? 0) >= 10).length;
+    const bunky = [];
+    if (st) bunky.push([cislo(st.vyhrano), "výher v soutěžích"], [winRate(st), "úspěšnost soutěží"], [cislo(st.ziskano_kc), "Kč ze soutěží"], [cislo(st.ve_hre_kc / 1000), "tis. Kč ve hře"]);
+    if (d.lego) bunky.push([vyhodne, "výhodné LEGO"]);
+    if (d.knihy) bunky.push([d.knihy.nalezeno, "knižních tipů"]);
+    if (!bunky.length) return "";
+    return karta("cena", "Čísla", `<div class="cislice">${bunky.map(([c, t]) => `<div><b>${c}</b><span>${esc(t)}</span></div>`).join("")}</div>`);
+  });
+
+  h += bezpecne("Používanost", () => {
+    const s = d.spotreba;
+    if (!s?.skupiny?.length) return "";
+    const pct = (v) => s.celkem ? Math.round((100 * v) / s.celkem) : 0;
+    const top = s.skupiny.slice(0, 4);
+    return karta("rutiny", "Kdo nejvíc čerpá limit", `<p class="slabe">Podíl na limitu Claude za ${mnozne(s.obdobi_dni, "den", "dny", "dní")} · ${esc(kdyCz(s.vytvoreno))}</p>` +
+      top.map(([k, v], i) => `<div class="pruh"><span>${esc(k)}</span><span class="vpravo">${pct(v)}${NB}%</span><div class="stopa"><div style="width:${pct(v)}%;background:${BARVY[i]}"></div></div></div>`).join("") +
+      `<div class="celky"><a class="tlacitko jemne" href="#/vic" data-kotva="spotreba">Celá spotřeba</a></div>`);
+  });
+  return h;
+}
+
 // ---------- Sekce: Dnes ----------
 function sekceDnes(d) {
   const u = ulohy(d.ulohy);
@@ -328,7 +388,7 @@ function sekceVic(d) {
       (hotove.length ? `<details data-klic="hotovo"><summary>Hotovo: ${hotove.length}</summary>${hotove.map((x) => ukolRadek(x)).join("")}</details>` : ""), "", "ukoly");
   });
 
-  h += bezpecne("Projekty", () => `<p class="oddil">Projekty</p><div class="dlazdice">${(d.souteze_stat ? `<a href="#/vic" data-kotva="souteze-stat">${ikona("soutez")}Soutěže</a>` : "") + (d.projekty || []).map((p) =>
+  h += bezpecne("Projekty", () => `<p class="oddil" id="projekty">Projekty</p><div class="dlazdice">${(d.souteze_stat ? `<a href="#/vic" data-kotva="souteze-stat">${ikona("soutez")}Soutěže</a>` : "") + (d.projekty || []).map((p) =>
     `<a href="/projekty/${esc(p.slozka)}/" target="_blank" rel="noopener">${ikona(PROJEKT_IKONY[p.slozka] || "dokument")}${esc(String(p.nazev).replace(/^\P{L}+/u, ""))}</a>`).join("")}</div>`);
   h += bezpecne("Soutěže", () => soutezeKarta(d.souteze_stat));
 
@@ -401,11 +461,11 @@ function spotrebaKarta(s) {
   }).join("")}</div>`;
   h += `<h3>Nejnáročnější relace</h3>` + s.relace.slice(0, 6).map((r) => `<div class="radek"><span>${esc(r.nazev)}</span>
     <span class="vpravo">${pct(r.vaha)}${NB}% · ${esc([...new Set(Object.keys(r.modely).filter((m) => !m.startsWith("<")).map(MODELY))].join(", "))}</span></div>`).join("");
-  return karta("rutiny", "Spotřeba Minie", h);
+  return karta("rutiny", "Spotřeba Minie", h, "", "spotreba");
 }
 
 // ---------- Vykreslení, navigace, načítání ----------
-const SEKCE = { dnes: sekceDnes, nakupy: sekceNakupy, domov: sekceDomov, vic: sekceVic };
+const SEKCE = { prehled: sekcePrehled, dnes: sekceDnes, nakupy: sekceNakupy, domov: sekceDomov, vic: sekceVic };
 let data = null, klicDat = "";
 
 function vykresli(d) {
@@ -418,7 +478,7 @@ const pozice = {};
 let aktualni = null;
 function sekceZHashe() {
   const h = location.hash.replace(/^#\/?/, "");
-  return SEKCE[h] ? h : ({ hlidace: "nakupy", domacnost: "domov", projekty: "vic", rutiny: "vic" }[h] || "dnes");
+  return SEKCE[h] ? h : ({ hlidace: "nakupy", domacnost: "domov", projekty: "vic", rutiny: "vic" }[h] || "prehled");
 }
 // Projekty se otevírají uvnitř appky (#/p/projekty/…), ne v novém okně: appka má jen jedno okno.
 let odkudProjekt = "#/vic";
@@ -468,7 +528,7 @@ function ukaz() {
   document.querySelectorAll(".lista a").forEach((a) => a.dataset.sekce === id ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
   const nazev = document.querySelector(`.stranka[data-sekce="${id}"]`).dataset.nazev;
   $("#nadpis").textContent = nazev;
-  document.title = id === "dnes" ? "Domov" : `${nazev} · Domov`;
+  document.title = id === "prehled" ? "Domov" : `${nazev} · Domov`;
   podnadpis();
   if (location.hash !== `#/${id}`) history.replaceState(null, "", `#/${id}`);
   if (zmena) {
@@ -488,7 +548,7 @@ document.addEventListener("click", (e) => {
 
 function podnadpis() {
   const casti = [];
-  if (aktualni === "dnes" || !aktualni) casti.push(new Date().toLocaleDateString("cs-CZ", { weekday: "long", day: "numeric", month: "long" }));
+  if (aktualni === "prehled" || aktualni === "dnes" || !aktualni) casti.push(new Date().toLocaleDateString("cs-CZ", { weekday: "long", day: "numeric", month: "long" }));
   if (nacti.cas) casti.push(`aktualizováno ${cas(nacti.cas)}`);
   $("#podnadpis").textContent = casti.join(" · ");
 }
@@ -515,7 +575,7 @@ async function nacti(vynutit = false) {
       o.innerHTML = `${ikona("offline")}<span>Offline · data z ${esc(kdyCz(new Date(ulozene?.cas || nacti.cas)))}. Jsi doma, nebo v Tailscale?</span>`;
       o.hidden = false;
     } else {
-      $("#s-dnes").innerHTML = `<div class="karta"><div class="prazdne">${ikona("offline")}<b>Minie neodpovídá</b>Appka se nespojila s Macem. Jsi doma, nebo v Tailscale?<br>
+      $(`#s-${aktualni && aktualni !== "projekt" ? aktualni : "prehled"}`).innerHTML = `<div class="karta"><div class="prazdne">${ikona("offline")}<b>Minie neodpovídá</b>Appka se nespojila s Macem. Jsi doma, nebo v Tailscale?<br>
         <button class="tlacitko" data-znovu>${ikona("obnovit")}Zkusit znovu</button></div></div>`;
     }
   }
