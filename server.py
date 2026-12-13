@@ -17,9 +17,10 @@ PORT = int(os.environ.get("DOMOV_PORT", "8765"))
 
 # Projekty, které appka smí ukázat (složka v ~/minie/projekty → název dlaždice).
 PROJEKTY = {
-    "rodokmen": "Rodokmen",
-    "lego-hlidac": "LEGO hlídač",
-    "knizni-nakupy": "Knižní nákupy",
+    "rodokmen": "Rodokmeny",
+    "dum-puchlovice": "Budovy",
+    "knizni-nakupy": "Knihy",
+    "lego-hlidac": "LEGO",
     "domacnost": "Návody k domu",
 }
 
@@ -27,7 +28,11 @@ PROJEKTY = {
 DESIGN = os.path.join(MINIE, "projekty", "design-system")
 # Projekty, jejichž stránka není přímo ve složce projektu (sestavený web).
 # Rodokmen: Astro web sestavený s base /projekty/rodokmen/ do web/dist-domov.
-KORENY = {"rodokmen": os.path.join("web", "dist-domov")}
+KORENY = {"rodokmen": os.path.join("web", "dist-domov"),
+          # Dějiny domu: sestavení s base /projekty/dum-puchlovice/ (npm run build:domov v relaci Dějiny domu)
+          "dum-puchlovice": os.path.join("web", "dist-domov")}
+# Počet na dlaždici: kolik podsložek má sestavený web (osoby v rodokmenu, domy v Puchlovicích).
+POCTY = {"rodokmen": "osoba", "dum-puchlovice": "dum"}
 
 
 def koren_projektu(k):
@@ -500,9 +505,18 @@ def prehled():
         "knihy": knihy_prehled(),
         "upozorneni": upozorneni(),
         "export_cas": (cti("stav/export-domaci.cas") or "").strip() or None,
-        "projekty": [{"slozka": k, "nazev": v} for k, v in PROJEKTY.items()
+        "projekty": [{"slozka": k, "nazev": v, "pocet": pocet_projektu(k)} for k, v in PROJEKTY.items()
                      if os.path.isfile(os.path.join(koren_projektu(k), "index.html"))],
     }
+
+
+def pocet_projektu(k):
+    if k not in POCTY:
+        return None
+    try:
+        return sum(1 for x in os.scandir(os.path.join(koren_projektu(k), POCTY[k])) if x.is_dir())
+    except OSError:
+        return None
 
 
 def bezpecna_cesta(koren, rel):

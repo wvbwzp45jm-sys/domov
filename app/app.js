@@ -236,22 +236,22 @@ function sekcePrehled(d) {
     const PROJ = {
       "knizni-nakupy": () => d.knihy ? [d.knihy.nalezeno, "tipů k nákupu"] : ["", "výkup a prodej knih"],
       "lego-hlidac": () => d.lego ? [d.lego.stats?.deals ?? 0, mnozne(d.lego.stats?.deals ?? 0, "příležitost", "příležitosti", "příležitostí").replace(/^\d+ /, "") + " na Bazoši"] : ["", "hlídač cen"],
-      rodokmen: () => ["", "strom rodiny"],
+      rodokmen: (p) => [p.pocet ?? "", "osob v rodokmenu"],
+      "dum-puchlovice": (p) => [p.pocet ?? "", "domů v Puchlovicích"],
     };
     const rutinyPocet = u ? (u.claude.length + u.rutiny.length + (u.trezor ? 1 : 0)) : 0;
-    // Pořadí: projekty s penězi nahoře, Nákupy a Rutiny dole (Vojta 13. 12.).
+    // Pořadí (Vojta 13. 12.): Rodokmeny, Budovy, Knihy, LEGO nahoře, každý svou dlaždicí; Nákupy a Rutiny dole.
     const projekt = (p) => {
-      const [c, popis] = (PROJ[p.slozka] || (() => ["", "projekt"]))();
+      const [c, popis] = (PROJ[p.slozka] || (() => ["", "projekt"]))(p);
       return dl(`/projekty/${esc(p.slozka)}/`, PROJEKT_IKONY[p.slozka] || "dokument", String(p.nazev).replace(/^\P{L}+/u, ""), c, popis);
     };
     const proj = d.projekty || [];
-    const prvni = ["knizni-nakupy", "lego-hlidac"];
+    const prvni = ["rodokmen", "dum-puchlovice", "knizni-nakupy", "lego-hlidac"];
     const nahore = prvni.map((s) => proj.find((p) => p.slozka === s)).filter(Boolean);
     const ostatni = proj.filter((p) => !prvni.includes(p.slozka));
     return `<div class="dlazdice prehled-dlazdice">` + [
-      nahore[0] ? projekt(nahore[0]) : "",
+      ...nahore.map(projekt),
       st ? dl("#/vic", "soutez", "Soutěže", cislo(st.hrano), `hráno celkem · ${cislo(st.cekame)} čeká na los`, "souteze-stat") : "",
-      ...nahore.slice(1).map(projekt),
       dl("#/dnes", "dnes", "Dnes", dnes, dnes ? "věcí na dnešek" : "kalendář je volný"),
       dl("#/vic", "ukol", "Úkoly", zbyva.length, zbyva.length ? "čeká na Vojtu" : "všechno hotovo", "ukoly"),
       dl("#/domov", "domacnost", "Domácnost", prace.length, proslo ? `prací a oprav · ${proslo} po termínu` : "prací a oprav"),
@@ -393,7 +393,7 @@ function sekceDomov(d) {
 }
 
 // ---------- Sekce: Víc ----------
-const PROJEKT_IKONY = { rodokmen: "projekty", "lego-hlidac": "cena", "knizni-nakupy": "dokument", domacnost: "domacnost" };
+const PROJEKT_IKONY = { rodokmen: "projekty", "dum-puchlovice": "domacnost", "lego-hlidac": "cena", "knizni-nakupy": "dokument", domacnost: "domacnost" };
 const MODELY = (m) => /opus/i.test(m) ? "Opus" : /sonnet/i.test(m) ? "Sonnet" : /haiku/i.test(m) ? "Haiku" : /fable/i.test(m) ? "Fable" : m;
 
 function sekceVic(d) {
