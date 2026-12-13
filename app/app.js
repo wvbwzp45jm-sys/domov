@@ -599,5 +599,13 @@ document.addEventListener("click", (e) => { if (e.target.closest("[data-znovu]")
 document.addEventListener("visibilitychange", () => { if (!document.hidden) nacti(); });
 setInterval(podnadpis, 60000);
 if ("serviceWorker" in navigator && isSecureContext) navigator.serviceWorker.register("/sw.js").catch(() => {});
+// Appka se vždy otevírá na Přehledu: při spuštění i po návratu, když byla aspoň 10 minut na pozadí.
+const NA_PREHLED_PO = 10 * 60 * 1000;
+let skrytaOd = 0;
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { skrytaOd = Date.now(); return; }
+  if (skrytaOd && Date.now() - skrytaOd >= NA_PREHLED_PO && location.hash !== "#/prehled") { scrollTo(0, 0); location.hash = "#/prehled"; }
+});
+if (location.hash !== "#/prehled") history.replaceState(null, "", "#/prehled");
 ukaz();
 nacti();
