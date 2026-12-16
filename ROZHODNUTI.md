@@ -11,3 +11,4 @@
 | 2026-12-13 | Vojta | Seznam FlashSport zůstává skrytý, dokud Vojta neřekne, že je rodinný | pravidlo 5: práce do společné appky nepatří |
 | 2026-12-13 | Vojta | Přehled: Knihy, Soutěže a LEGO nahoře, Nákupy a Rutiny dole; Čísla po řádcích Soutěže / Knihy / LEGO se skutečným výdělkem z knih | „nevidím knihy“, „mrdník“ v číslech |
 | 2026-12-13 | Vojta | Přehled: nahoře samostatné dlaždice Rodokmeny, Budovy (Dějiny domu Puchlovice), Knihy, LEGO s přímým odkazem | „chci rovnou dlaždici a odkaz“ |
+| 2026-12-16 | Vojta | Náhledy směrů z Továrny v Domově (/projekty/tovarna/ = jen složka nahledy/), dlaždice jen ve Víc | volba 5a, klikací náhled |

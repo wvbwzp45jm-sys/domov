@@ -22,6 +22,8 @@ PROJEKTY = {
     "knizni-nakupy": "Knihy",
     "lego-hlidac": "LEGO",
     "domacnost": "Návody k domu",
+    # Klikací náhledy směrů z Továrny (Vojta 16. 12., volba 5a); jen ve Víc, ne na Přehledu
+    "tovarna": "Náhledy",
 }
 
 # Rodinný design systém (Smaragd): servíruje se jen ke čtení a jen tyhle typy souborů.
@@ -30,7 +32,9 @@ DESIGN = os.path.join(MINIE, "projekty", "design-system")
 # Rodokmen: Astro web sestavený s base /projekty/rodokmen/ do web/dist-domov.
 KORENY = {"rodokmen": os.path.join("web", "dist-domov"),
           # Dějiny domu: sestavení s base /projekty/dum-puchlovice/ (npm run build:domov v relaci Dějiny domu)
-          "dum-puchlovice": os.path.join("web", "dist-domov")}
+          "dum-puchlovice": os.path.join("web", "dist-domov"),
+          # Továrna: servíruje se jen složka nahledy/, ne zadání a návrhy vedle ní
+          "tovarna": "nahledy"}
 # Počet na dlaždici: kolik podsložek má sestavený web (osoby v rodokmenu, domy v Puchlovicích).
 POCTY = {"rodokmen": "osoba", "dum-puchlovice": "dum"}
 

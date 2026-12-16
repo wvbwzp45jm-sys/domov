@@ -248,7 +248,8 @@ function sekcePrehled(d) {
     const proj = d.projekty || [];
     const prvni = ["rodokmen", "dum-puchlovice", "knizni-nakupy", "lego-hlidac"];
     const nahore = prvni.map((s) => proj.find((p) => p.slozka === s)).filter(Boolean);
-    const ostatni = proj.filter((p) => !prvni.includes(p.slozka));
+    // Náhledy z Továrny jsou jen ve Víc (Vojta 16. 12.)
+    const ostatni = proj.filter((p) => !prvni.includes(p.slozka) && p.slozka !== "tovarna");
     return `<div class="dlazdice prehled-dlazdice">` + [
       ...nahore.map(projekt),
       st ? dl("#/vic", "soutez", "Soutěže", cislo(st.hrano), `hráno celkem · ${cislo(st.cekame)} čeká na los`, "souteze-stat") : "",
@@ -393,7 +394,7 @@ function sekceDomov(d) {
 }
 
 // ---------- Sekce: Víc ----------
-const PROJEKT_IKONY = { rodokmen: "projekty", "dum-puchlovice": "domacnost", "lego-hlidac": "cena", "knizni-nakupy": "dokument", domacnost: "domacnost" };
+const PROJEKT_IKONY = { tovarna: "hra", rodokmen: "projekty", "dum-puchlovice": "domacnost", "lego-hlidac": "cena", "knizni-nakupy": "dokument", domacnost: "domacnost" };
 const MODELY = (m) => /opus/i.test(m) ? "Opus" : /sonnet/i.test(m) ? "Sonnet" : /haiku/i.test(m) ? "Haiku" : /fable/i.test(m) ? "Fable" : m;
 
 function sekceVic(d) {
