@@ -29,7 +29,8 @@ a.radek .vpravo { color: var(--hlavni); }
 .celky { display: flex; justify-content: flex-end; margin-top: var(--m-1); }
 
 /* Toast s akcí „Vrátit“ */
-.toast button { pointer-events: auto; margin-left: var(--m-2); border: 0; background: none; color: inherit; font-weight: 700; text-decoration: underline; min-height: 32px; cursor: pointer; }
+.toast.videt button { pointer-events: auto; }
+.toast button { margin-left: var(--m-2); border: 0; background: none; color: inherit; font-weight: 700; text-decoration: underline; min-height: 32px; cursor: pointer; }
 
 /* Spotřeba: sloupcový graf po dnech */
 .sloupce { display: flex; align-items: flex-end; gap: 6px; height: 130px; padding-top: var(--m-2); }
