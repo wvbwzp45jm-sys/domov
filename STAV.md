@@ -13,7 +13,7 @@ Aktualizováno 13. 12. 2026.
 
 ## Čeká
 - Od 16. 12. je Domov zakázka Továrny (velikost L, přestavba rozložení, ~/kod/tovarna/zakazky/domov/). Relace Domov dělá jen opravy dat a chyb a nové věci do existujících karet; rozložení, navigaci a strukturu obrazovek nemění.
-- Majetek (dlaždice + obrazovka, data ~/minie/projekty/majetek/data/prehled.json): čeká na Vojtovo OK, předáno Továrně do zadání.
+- Majetek: hotové jako dlaždice + karta ve Víc (16. 12.); vlastní obrazovku případně řeší Továrna.
 - Žargon v Rutinách a Spotřebě (Brána iMessage, Schvalovač, Sonnet/Opus): je to sbalené pro Vojtu, zatím nechávám.
 - Vojta: co myslí „používaností“ na Přehledu (teď podíl na limitu Claude; možnosti: zbytek 5h a týdenního limitu, jak často se appka otevírá). Odpověď přepošle hlavní Minie.
 - Duplicitní čísla LEGO a knih v kartě Čísla i v dlaždicích: nechat, nebo z karty vyhodit (Vojta).

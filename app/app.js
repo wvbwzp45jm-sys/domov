@@ -252,6 +252,7 @@ function sekcePrehled(d) {
     const ostatni = proj.filter((p) => !prvni.includes(p.slozka) && p.slozka !== "tovarna");
     return `<div class="dlazdice prehled-dlazdice">` + [
       ...nahore.map(projekt),
+      d.majetek ? dl("#/vic", "info", "Majetek", cislo(d.majetek.polozek ?? 0), d.majetek.k_overeni ? `věcí v soupisu · ${d.majetek.k_overeni} k ověření` : "věcí v soupisu", "majetek") : "",
       st ? dl("#/vic", "soutez", "Soutěže", cislo(st.hrano), `hráno celkem · ${cislo(st.cekame)} čeká na los`, "souteze-stat") : "",
       dl("#/dnes", "dnes", "Dnes", dnes, dnes ? "věcí na dnešek" : "kalendář je volný"),
       dl("#/vic", "ukol", "Úkoly", zbyva.length, zbyva.length ? "čeká na Vojtu" : "všechno hotovo", "ukoly"),
@@ -409,9 +410,10 @@ function sekceVic(d) {
       (hotove.length ? `<details data-klic="hotovo"><summary>Hotovo: ${hotove.length}</summary>${hotove.map((x) => ukolRadek(x)).join("")}</details>` : ""), "", "ukoly");
   });
 
-  h += bezpecne("Projekty", () => `<p class="oddil" id="projekty">Projekty</p><div class="dlazdice">${(d.souteze_stat ? `<a href="#/vic" data-kotva="souteze-stat">${ikona("soutez")}Soutěže</a>` : "") + (d.projekty || []).map((p) =>
+  h += bezpecne("Projekty", () => `<p class="oddil" id="projekty">Projekty</p><div class="dlazdice">${(d.souteze_stat ? `<a href="#/vic" data-kotva="souteze-stat">${ikona("soutez")}Soutěže</a>` : "") + (d.majetek ? `<a href="#/vic" data-kotva="majetek">${ikona("info")}Majetek</a>` : "") + (d.projekty || []).map((p) =>
     `<a href="/projekty/${esc(p.slozka)}/">${ikona(PROJEKT_IKONY[p.slozka] || "dokument")}${esc(String(p.nazev).replace(/^\P{L}+/u, ""))}</a>`).join("")}</div>`);
   h += bezpecne("Soutěže", () => soutezeKarta(d.souteze_stat));
+  h += bezpecne("Majetek", () => majetekKarta(d.majetek));
 
   h += `<p class="oddil" id="rutiny">Rutiny</p>`;
   h += bezpecne("Stav rutin", () => {
@@ -471,6 +473,20 @@ function soutezeKarta(s) {
     h += `<h3>Po týdnech</h3><div class="sloupce">${s.po_tydnech.map((t) => `<div class="sloupec"><small>${t.hrano || 0}</small><div class="sloupec-telo" style="height:${Math.round(100 * (t.hrano || 0) / max)}%"><div style="flex:1;background:var(--hlavni)"></div></div><span>${datumKratce(t.tyden)}</span></div>`).join("")}</div>`;
   }
   return karta("soutez", "Soutěže", h, "", "souteze-stat");
+}
+
+// ---------- Majetek: soupis domácnosti (projekty/majetek/data, zapisuje relace Majetek; appka jen čte) ----------
+function majetekKarta(m) {
+  if (!m) return "";
+  const kat = (m.kategorie || []).filter((k) => k.polozek);
+  let h = `<p class="slabe">Soupis z fotek · ${esc(kdyCz(m.aktualizovano))}</p>
+    <div class="cislice tri"><div><b>${cislo(m.polozek ?? 0)}</b><span>věcí</span></div><div><b>${cislo(m.k_overeni ?? 0)}</b><span>k ověření</span></div><div><b>${cislo(m.k_prodeji_kc ?? 0)}</b><span>Kč k prodeji</span></div></div>`;
+  if (m.navrhy_prodeje?.length) h += `<h3>Návrhy k prodeji</h3>` + m.navrhy_prodeje.map((n) =>
+    `<div class="radek"><span>${esc(n.nazev)}<br><span class="slabe">${esc([n.kde, n.stav, n.proc].filter(Boolean).join(" · "))}</span></span><span class="vpravo">${kc(n.odhad_kc)}</span></div>`).join("");
+  if (!kat.length) return karta("info", "Majetek", h + prazdne("Soupis je zatím prázdný. Pošli Minie fotku police nebo krabice."), "", "majetek");
+  h += `<h3>Podle druhu</h3>` + kat.map((k) => `<details data-klic="majetek-${esc(k.kategorie)}"><summary>${esc(k.nazev)} · ${k.polozek}${k.kusu && k.kusu !== k.polozek ? ` (${k.kusu}${NB}ks)` : ""}</summary>` +
+    (k.polozky || []).map((x) => `<div class="radek"><span>${esc(x.nazev)}${x.poznamka ? ` <span class="slabe">· ${esc(x.poznamka)}</span>` : ""}<br><span class="slabe">${esc(x.misto || "místo neznámé")}</span></span><span class="vpravo">${x.overit ? `<span class="stitek">ověřit</span>` : ""}${(x.pocet || 1) > 1 ? ` ${x.pocet}${NB}×` : ""}</span></div>`).join("") + `</details>`).join("");
+  return karta("info", "Majetek", h, "", "majetek");
 }
 
 function spotrebaKarta(s) {

@@ -491,6 +491,26 @@ def souteze_stat():
         return None
 
 
+def majetek():
+    """Soupis majetku (relace Majetek): souhrn data/prehled.json a položky z data/<kategorie>.json, jen ke čtení.
+    Fotky ani identifikace se neposílají, appka ukazuje jen název, místo, počet a co je k ověření."""
+    zaklad = os.path.join(MINIE, "projekty", "majetek", "data")
+    try:
+        with open(os.path.join(zaklad, "prehled.json"), encoding="utf-8") as f:
+            p = json.load(f)
+    except (OSError, ValueError):
+        return None
+    for k in p.get("kategorie", []):
+        try:
+            with open(os.path.join(zaklad, os.path.basename(str(k.get("kategorie"))) + ".json"), encoding="utf-8") as f:
+                pol = json.load(f).get("polozky", [])
+        except (OSError, ValueError, AttributeError):
+            pol = []
+        k["polozky"] = [{"nazev": x.get("nazev"), "misto": x.get("misto"), "pocet": x.get("pocet"),
+                         "overit": bool(x.get("overit")), "poznamka": x.get("poznamka")} for x in pol]
+    return p
+
+
 def prehled():
     return {
         "ukoly_vojta": ukoly_vojta(),
@@ -503,6 +523,7 @@ def prehled():
         "souteze": cti("stav/souteze-dnes.md"),
         "souteze_cas": zmeneno("stav/souteze-dnes.md"),
         "souteze_stat": souteze_stat(),
+        "majetek": majetek(),
         "tv": tv(),
         "soundbary": None if cti("data/ceny/soundbary.md") is None else True,
         "lego": lego(),
