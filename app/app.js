@@ -635,7 +635,13 @@ const radekUkonu = (x, k) => `<a class="radek" href="#souteze" role="button" dat
 function blokNaVas() {
   const u = M.ukony; if (!u) return ""; // bez souboru blok není (obrazovka jako po přestavbě A)
   const n = (u.A.length ? 1 : 0) + (u.V.length ? 1 : 0);
-  const karta = (k) => (u[k].length ? `<section class="karta${n === 1 ? " vlevo" : ""}" data-na-vas="${k}"><h2>${OSLOVENI[k]} <span class="osoba" aria-label="${OSOBA[k][1]}">${k}</span></h2>${u[k].map((x) => radekUkonu(x, k)).join("")}</section>` : "");
+  // Smaragd: náhledový seznam 3 položky + Všechny (list zespodu, řádky v něm otevřou úkon stejně jako v kartě)
+  const vsechny = (k) => {
+    const p = u[k].length; if (p <= 3) return "";
+    LISTY[`na-vas-${k}`] = `<h2 id="list-nadpis">Na vás · ${OSOBA[k][1]} ${p}</h2>${u[k].map((x) => radekUkonu(x, k)).join("")}`;
+    return `<div class="tlacitka"><button class="tlacitko" type="button" data-list="na-vas-${k}" aria-label="Všechny úkony, ${OSOBA[k][1]}, ${p}">Všechny ${p}</button></div>`;
+  };
+  const karta = (k) => (u[k].length ? `<section class="karta${n === 1 ? " vlevo" : ""}" data-na-vas="${k}"><h2>${OSLOVENI[k]} <span class="osoba" aria-label="${OSOBA[k][1]}">${k}</span></h2>${u[k].slice(0, 3).map((x) => radekUkonu(x, k)).join("")}${vsechny(k)}</section>` : "");
   const obsah = n ? karta("A") + karta("V") : '<div class="karta vlevo"><div class="prazdne" role="status">Na vás dnes nic nečeká.</div></div>';
   // nadpis jen v levém sloupci (.vlevo), na střední tak nic nejde přes střed okna
   return `<section data-blok="na-vas">${vlevo('<h2 class="oddil vlevo">Na vás</h2>')}`
@@ -645,7 +651,9 @@ function blokNaVas() {
 function kartaUplatneni() {
   const v = M.kUplatneni; if (!v || !v.length) return ""; // nic k uplatnění: karta se neukazuje
   const r = (x) => `<a class="radek" href="#souteze" role="button" data-vyhra="${esc(x.id)}"><span class="na-dva-radky">${osobaZnak(x.kdo)}${esc(cisty(x.nazev))}<span class="slabe"> · ${x.akce}</span></span>${vpravoDal(terminVyhry(x))}</a>`;
-  return `<section class="karta" data-karta="k-uplatneni"><h2>${ik("kalendar")}K uplatnění</h2>${v.map(r).join("")}</section>`;
+  LISTY.uplatnit = `<h2 id="list-nadpis">K uplatnění ${v.length}</h2>${v.map(r).join("")}`;
+  const vse = v.length > 3 ? `<div class="tlacitka"><button class="tlacitko" type="button" data-list="uplatnit" aria-label="Všechny výhry k uplatnění, ${v.length}">Všechny ${v.length}</button></div>` : "";
+  return `<section class="karta" data-karta="k-uplatneni"><h2>${ik("kalendar")}K uplatnění</h2>${v.slice(0, 3).map(r).join("")}${vse}</section>`;
 }
 // List zespodu: Napsat e-mail / Otevřít soutěž, pak Odesláno (.ukol) a Vynechat; u výhry Uplatněno
 let LIST_S = null;
