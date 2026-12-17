@@ -85,7 +85,7 @@ def pripominky():
                 "proslo": t.endswith("PROŠLÉ"),
             })
     # Featura 1: identifikátor položky (ZCKIDENTIFIER) z stav/pripominky.json, jen u seznamů, kam smí appka zapsat.
-    ids = {}
+    ids, opak = {}, _opakovane()
     for p in pripominky_export():
         if p.get("id") and p.get("seznam") in POVOLENE_SEZNAMY:
             ids.setdefault((p.get("seznam"), str(p.get("nazev") or "").strip(), p.get("termin")), []).append(p["id"])
@@ -94,6 +94,8 @@ def pripominky():
             k = ids.get((s["nazev"], x["text"], x["termin"]))
             if k:
                 x["id"] = k.pop(0)
+                if je_opakovana(x["id"], opak):
+                    x["opakovana"] = True  # pojistka: odškrtnout až po Vojtově testu (pripominky-opakovane-ok)
     return seznamy
 
 
@@ -115,6 +117,27 @@ def _json_soubor(rel, max_bytes=2_000_000):
     except ValueError:
         d = {}
     return d if isinstance(d, dict) else {}
+
+
+# Pojistka (vedoucí 17. 12.): opakované připomínky jdou odškrtnout, až Vojta potvrdí kritérium 3 a vedoucí
+# založí ~/minie/stav/pripominky-opakovane-ok. Když export opakování nezná (starší pripominky.py), bere se
+# každá položka jako opakovaná.
+OPAKOVANE_OK = "stav/pripominky-opakovane-ok"
+
+
+def opakovane_povoleno():
+    return os.path.exists(os.path.join(MINIE, OPAKOVANE_OK))
+
+
+def _opakovane():
+    """(zjištěno, {id opakovaných}) z stav/pripominky.json."""
+    d = _json_soubor("stav/pripominky.json")
+    return d.get("opakovani_zjisteno") is True, {p.get("id") for p in d.get("polozky") or [] if isinstance(p, dict) and p.get("opakovana")}
+
+
+def je_opakovana(ident, opak=None):
+    zjisteno, ids = opak or _opakovane()
+    return not zjisteno or ident in ids
 
 
 def pripominky_export():
@@ -179,6 +202,8 @@ def pripominka_do_fronty(d, test=False):
                  if isinstance(x, dict) and x.get("id") == ident and x.get("seznam") == seznam]
     if not znamy:
         return None, "položka v Připomínkách není"
+    if not opakovane_povoleno() and je_opakovana(ident):
+        return None, "opakovanou připomínku zatím odškrtni v Připomínkách"
     radek = {"op": op, "seznam": seznam, "id": ident, "text": text.strip(),
              "titulek": str(znamy[-1].get("titulek") or "")[:300], "termin": znamy[-1].get("termin"),
              "cas": datetime.datetime.now().isoformat(timespec="seconds")}
@@ -667,6 +692,7 @@ def prehled():
         "pripominky_cas": zmeneno("stav/pripominky.txt"),
         "pripominky_fronta": pripominky_fronta(),
         "pripominky_zapis": pripominky_zapis_zapnuty(),
+        "pripominky_opakovane_ok": opakovane_povoleno(),
     }
 
 

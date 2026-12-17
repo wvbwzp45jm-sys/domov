@@ -5,7 +5,8 @@
 // - ?pismo=130 zvětší tokeny --vel-* (jako zvětšení textu v telefonu), ?rezim=tmavy|svetly, ?limity=1 přidá ukázku limitů.
 // - ?pripominky=1 zapne odškrtnutí sdílených Připomínek (featura 1) i bez nainstalované rutiny. Zápis jde na
 //   /api/pripominka?test=1: server požadavek celý ověří, ale do fronty nic nezapíše; fronta je jen v prohlížeči.
-//   &fronta=ceka|chyba|chyba-konec|vratit nasimuluje stav fronty u první domácí práce, &export=stary starý export.
+//   &fronta=ceka|chyba|chyba-konec|vratit nasimuluje stav fronty u první domácí práce, &export=stary starý export,
+//   &opakovane=ok odemkne opakované připomínky jen v prohlížeči (server je bez stav/pripominky-opakovane-ok dál odmítne).
 (() => {
   const P = new URLSearchParams(location.search), STAV = P.get("stav") || "";
   const html = document.documentElement;
@@ -80,6 +81,7 @@
     if (prvni && F) d.pripominky_fronta = [...(d.pripominky_fronta || []), { op: F === "vratit" ? "vratit" : "hotovo", seznam: "Domácí práce", id: prvni.id,
       text: prvni.text, stav: F.startsWith("chyba") ? "chyba" : "ceka", znovu: F === "chyba" }];
     d.pripominky_fronta = [...(d.pripominky_fronta || []), ...FRONTA];
+    if (P.get("opakovane") === "ok") d.pripominky_opakovane_ok = true;
     if (P.get("export") === "stary") d.pripominky_cas = d.ted.slice(0, 11) + "06:30";
     return d;
   }

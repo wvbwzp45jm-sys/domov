@@ -79,7 +79,9 @@ function priprav(d) {
         if (m.zapis && x.id) {
           const z = st.get(String(x.id));
           if (z && z.op === "hotovo" && z.stav !== "chyba") continue; // odškrtnuté zmizí hned, ještě před novým exportem
-          Object.assign(pol, { id: String(x.id), seznam: s.nazev, plny: cisty(x.text) || "položka", zapisuji: !!(z && z.op === "vratit" && z.stav === "ceka") });
+          Object.assign(pol, { id: String(x.id), seznam: s.nazev, plny: cisty(x.text) || "položka", zapisuji: !!(z && z.op === "vratit" && z.stav === "ceka"),
+            // pojistka: opakovanou připomínku jen v Připomínkách, dokud Vojta neověří kritérium 3 (server ji stejně odmítne)
+            zamceno: x.opakovana === true && d.pripominky_opakovane_ok !== true });
           if (z && z.op === "hotovo" && z.stav === "chyba") m.chybyZapisu.push({ ...pol, znovu: z.znovu === true });
           m.pol.set(pol.id, pol);
         }
@@ -307,8 +309,8 @@ function radekPripominka(p, prosle) {
   const nazev = (p.nad ? `${p.nad} › ` : "") + p.text;
   const kdy = [p.cas || "", p.termin ? datumCz(p.termin) : ""].filter(Boolean).join(" ");
   const stitek = p.zapisuji ? ' <span class="stitek"><span class="tecka"></span>zapisuji</span>' : prosle ? ' <span class="stitek pozor">po termínu</span>' : "";
-  const al = [nazev, prosle ? "po termínu" : "", kdy, p.zapisuji ? "zapisuji" : "", p.id ? "" : p.kalendar ? "z kalendáře" : "jen ke čtení"].filter(Boolean).join(", ");
-  const vyp = !p.id ? ` disabled data-vypnuto="${p.kalendar ? "kalendar" : "bez-id"}"` : offline ? ' disabled data-vypnuto="offline"' : "";
+  const al = [nazev, prosle ? "po termínu" : "", kdy, p.zapisuji ? "zapisuji" : "", p.zamceno ? "opakovaná, odškrtni v Připomínkách" : p.id ? "" : p.kalendar ? "z kalendáře" : "jen ke čtení"].filter(Boolean).join(", ");
+  const vyp = !p.id ? ` disabled data-vypnuto="${p.kalendar ? "kalendar" : "bez-id"}"` : p.zamceno ? ' disabled data-vypnuto="opakovana"' : offline ? ' disabled data-vypnuto="offline"' : "";
   return `<label class="ukol"><input type="checkbox"${p.id ? ` data-pripominka="${esc(p.id)}"` : ""}${vyp} aria-label="${esc(al)}">`
     + `<span class="na-dva-radky">${esc(nazev)}${kdy ? `<span class="slabe"> · ${esc(kdy)}</span>` : ""}${stitek}</span></label>`;
 }
@@ -692,16 +694,21 @@ document.addEventListener("change", async (ev) => {
 });
 
 // ---------- Klepnutí ----------
+// Vypnuté zaškrtávátko Připomínek (opakovaná, offline, z kalendáře, starší export): klepnutí na řádek řekne proč.
+// Na samotném vypnutém zaškrtávátku prohlížeč click nevyšle, proto i pointerup (jen když cílem je ono).
+function procVypnuto(t) {
+  const vyp = t.closest && t.closest(".ukol") && $("input[data-vypnuto]:disabled", t.closest(".ukol"));
+  if (!vyp) return false;
+  if (offline && vyp.dataset.vypnuto === "offline") toast("Jsi offline. Odškrtnout jde, až bude Domov spojený s Macem.", "offline");
+  else if (vyp.dataset.vypnuto === "opakovana") toast("Opakovanou připomínku zatím odškrtni v Připomínkách.", "info");
+  else if (vyp.dataset.vypnuto === "kalendar") toast("Tohle je z kalendáře, v Domově se neodškrtává.", "info");
+  else if (vyp.dataset.vypnuto === "bez-id") toast("Tohle odškrtni v Připomínkách, Domov to zatím nezná.", "info");
+  return true;
+}
+document.addEventListener("pointerup", (ev) => { if (ev.target.matches && ev.target.matches("input[data-vypnuto]:disabled")) procVypnuto(ev.target); });
 document.addEventListener("click", (ev) => {
   const t = ev.target;
-  // Vypnuté zaškrtávátko Připomínek (offline, položka z kalendáře, starší export): klepnutí na řádek řekne proč
-  const vyp = t.closest(".ukol") && $("input[data-vypnuto]:disabled", t.closest(".ukol"));
-  if (vyp) {
-    if (offline && vyp.dataset.vypnuto === "offline") toast("Jsi offline. Odškrtnout jde, až bude Domov spojený s Macem.", "offline");
-    else if (vyp.dataset.vypnuto === "kalendar") toast("Tohle je z kalendáře, v Domově se neodškrtává.", "info");
-    else if (vyp.dataset.vypnuto === "bez-id") toast("Tohle odškrtni v Připomínkách, Domov to zatím nezná.", "info");
-    return;
-  }
+  if (procVypnuto(t)) return;
   const b = t.closest("[data-volba]"); if (b) volba(b.dataset.volba, true);
   if (t.closest("[data-obnovit]")) { nacti(true); return; }
   const l = t.closest("[data-list]");
