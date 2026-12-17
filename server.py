@@ -511,6 +511,25 @@ def majetek():
     return p
 
 
+def limity():
+    """Zbytek limitů Claude (nepovinné pole pro Stav Minie). Čte stav/limity.json, které píše
+    skripty/limity-statusline.sh. Bez souboru nebo se starými údaji vrátí None a appka řádek skryje."""
+    try:
+        with open(os.path.join(MINIE, "stav", "limity.json"), encoding="utf-8") as f:
+            d = json.load(f)
+        ted = datetime.datetime.now().timestamp()
+        out = {"cas": datetime.datetime.fromtimestamp(float(d.get("cas") or 0)).isoformat(timespec="minutes")}
+        pet, tyden = d.get("five_hour") or {}, d.get("seven_day") or {}
+        if pet.get("used_percentage") is not None and float(pet.get("resets_at") or 0) > ted:
+            out["pet_hodin_zbyva"] = max(0, round(100 - float(pet["used_percentage"])))
+            out["pet_hodin_do"] = datetime.datetime.fromtimestamp(float(pet["resets_at"])).strftime("%-H:%M")
+        if tyden.get("used_percentage") is not None and float(tyden.get("resets_at") or 0) > ted:
+            out["tyden_zbyva"] = max(0, round(100 - float(tyden["used_percentage"])))
+        return out if "pet_hodin_zbyva" in out else None
+    except (OSError, ValueError, TypeError, AttributeError):
+        return None
+
+
 def prehled():
     return {
         "ukoly_vojta": ukoly_vojta(),
@@ -532,6 +551,7 @@ def prehled():
         "export_cas": (cti("stav/export-domaci.cas") or "").strip() or None,
         "projekty": [{"slozka": k, "nazev": v, "pocet": pocet_projektu(k)} for k, v in PROJEKTY.items()
                      if os.path.isfile(os.path.join(koren_projektu(k), "index.html"))],
+        "limity": limity(),  # nepovinné (nový Domov A); None = řádek limitů se skryje
     }
 
 
