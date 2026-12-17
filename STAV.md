@@ -113,3 +113,13 @@ Karty Aničko / Vojto (Na vás) a K uplatnění ukazují 3 nejbližší položky
 | `souteze=den` 390 / 360 | 1,86 / 2,01 | 2,21 / 2,47 |
 
 prohlizec.js zelené (390 a 360, 100 a 130 %, světlý i tmavý, offline, prázdné). R12 na 600/700/768/839 při 100 i 130 %: žádný text ani ovládání přes střed okna, 1,21–1,78 obrazovky. Mezera záhlaví → 1. řádek 8 px u všech karet, záhlaví se tlačítkem nezvětšilo (20–22 px, na 360 při 130 % 24 px).
+
+## Přechod na Smaragd 1.5 (17. 12., cache v28)
+Domov bere `/design-system/` (tokeny.css, komponenty.css, ikony) přímo z `~/minie/projekty/design-system/` přes server.py, nic se nekopíruje. Smaragd 1.5 (aebbca9) se tedy načetl sám, v appce se změnilo jen: `polePridat` je `div.pole › form.pole-akce` (obezlička `.hlavicka-pod` je pryč), `vpravoDal` dává `.vpravo` a šipku `dal` jako přímé dítě `a.radek`.
+- **Ověřeno (iframe 390 × 844 a 360 × 780, 100 a 130 %), prohlizec.js zelené všude:**
+  - Přehled s `?rozpocet=`: 390: 619 / 619 (kalendar=nejhorsi) / 665 (stav=nejhorsi + kalendar=nejhorsi), 130 %: 664 / 664 / 672 krok 1 (mez 679); 360: 619 / 619 / 621 krok 1, 130 %: 664 / 664 / 619 krok 2 (mez 664).
+  - Úkoly › Doma s `kalendar=nejhorsi`: 390 1,85 (130 % 2,13), 360 2,08 (130 % 2,38).
+  - Nákupy: pole a plus na jedné ose (rozdíl 0,0 px), plus 44 × 44, pole 314 / 284 px.
+  - Vypnuté zaškrtávátko: opacity 0,45, kurzor default (zapnuté 1).
+  - Toast: s Vrátit 366 z 390 a 336 z 360 (okno − 24), 2 řádky (360 při 130 %: 3), Vrátit 44 px; „Vráceno“ 118 px.
+  - Soutěže v nejhorší den: 390 1,95 (130 % 2,35), 360 2,14 (2,58); šipka na středu řádku (0,0 px), `.vpravo` končí 12 px před ní.

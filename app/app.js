@@ -486,13 +486,12 @@ function volba(k, uloz) {
 
 // ---------- Nákupy ----------
 // Pole „Přidat na nákup“ (FEATURY 2.3): .pole s popiskem nad polem, Enter nebo ikonové tlačítko plus.
-// Pole + tlačítko vedle sebe: Smaragd na to komponentu nemá (D13 v navrhy-ds/smaragd-1.5.md). Zatím .hlavicka-pod
-// (flex, na střed, mezera 4 px), protože .radek zarovnává na účaří a tlačítko by sedělo o 5 px výš než pole.
+// Šablona Seznam (Smaragd 1.5): .pole s popiskem nad polem, v něm form.pole-akce (pole a ikonové plus na jednom řádku).
 function polePridat() {
   if (!M.pridat) return "";
   const vyp = offline ? " disabled" : "", prazdne = !pridavam.trim() || offline ? " disabled" : "";
   return '<div class="pole" data-pridat-pole><span id="pridat-popisek">Přidat na nákup</span>'
-    + `<form class="hlavicka-pod" data-pridat novalidate><input type="text" data-pridat-text aria-labelledby="pridat-popisek" placeholder="Co došlo? Třeba mléko" maxlength="80" autocomplete="off" enterkeyhint="send"${vyp} value="${esc(pridavam)}">`
+    + `<form class="pole-akce" data-pridat novalidate><input type="text" data-pridat-text aria-labelledby="pridat-popisek" placeholder="Co došlo? Třeba mléko" maxlength="80" autocomplete="off" enterkeyhint="send"${vyp} value="${esc(pridavam)}">`
     + `<button class="tlacitko ikonove" type="submit" aria-label="Přidat"${prazdne}>${ik("plus")}</button></form>`
     + (offline ? "<small>Přidat jde, až bude Domov spojený s Macem.</small>" : "") + "</div>";
 }
@@ -622,8 +621,8 @@ function pripravSouteze(d, m) {
 }
 const AKCE_VYHRY = { uplatnit: "Uplatnit", vyzvednout: "Vyzvednout" };
 const vyhraKratce = (v) => `${v.kdo}: ${AKCE_VYHRY[v.akce]} ${cisty(v.nazev)}`;
-// Vpravo v řádku jen termín (ikona dal uvnitř, aby text zabral zbytek řádku)
-const vpravoDal = (h) => `<span class="vpravo">${h} ${ik("dal")}</span>`;
+// Řádek-odkaz: text, termín v .vpravo a šipka dal jako přímé dítě (Smaragd 1.5, .radek > .vpravo má margin-left: auto)
+const vpravoDal = (h) => `<span class="vpravo">${h}</span>${ik("dal")}`; // Smaragd 1.5: a.radek, .vpravo před šipkou, šipka přímé dítě
 function terminUkonu(x) {
   const dnes = x.kdy.toDateString() === M.ted.toDateString(), hm = casT(x.kdy);
   if (dnes) return `<span class="stitek pozor">${hm === "23:59" ? "do půlnoci" : `do ${hm}`}</span>`;
