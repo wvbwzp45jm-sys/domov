@@ -3,15 +3,15 @@
 
 Skoro jen čte. Data bere z ~/minie (stav/, data/, projekty/). Zapisuje jen čtyři věci:
 odškrtnutí úkolu v data/ukoly-vojta.md (POST /api/ukol), knižní nákupy v data/knihy.json (POST /api/knihy)
-frontu odškrtnutí sdílených Připomínek data/pripominky-fronta.jsonl (POST /api/pripominka, do Připomínek
-ji zapisuje až rutina cz.minie.pripominky, featura 1 Továrny) a hlášení ze Soutěží data/souteze-hlaseni.jsonl
+frontu odškrtnutí a přidání do sdílených Připomínek data/pripominky-fronta.jsonl (POST /api/pripominka, do Připomínek
+ji zapisuje až rutina cz.minie.pripominky, featura 1 a 2 Továrny) a hlášení ze Soutěží data/souteze-hlaseni.jsonl
 (POST /api/souteze, Odesláno / Vynechat / Uplatněno; do trackeru je přepíše relace Soutěže, featura 3 a 5).
 Přehled úloh a rutin čte stav/ulohy.json, plisty cz.minie.*, logy rutin (jen čas a kód konce)
 a `launchctl list`; trezor jen pingne na /api/version.
 Servíruje jen soubory z povoleného seznamu (appka, vybrané projekty, design systém), nic z trezoru, rodiny ani logů.
 Výchozí adresa 127.0.0.1:8765. Do telefonů později přes Tailscale (viz NAVRH.md).
 """
-import datetime, email.utils, fcntl, glob, http.server, json, os, re, sys, threading, urllib.parse
+import datetime, email.utils, fcntl, glob, http.server, json, os, re, sys, threading, unicodedata, urllib.parse, uuid
 
 MINIE = os.path.expanduser(os.environ.get("MINIE", "~/minie"))
 APP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "app")
@@ -163,10 +163,11 @@ def pripominky_fronta():
     """Čekající a chybné operace pro appku. Pořadí: konečné chyby, právě zapisované, fronta (poslední vyhrává)."""
     z = _json_soubor("stav/pripominky-zapis.json", 500_000)
     platne = {p.get("id") for p in pripominky_export()}
-    pole = ("op", "seznam", "id", "text", "cas")
+    pole = ("op", "seznam", "id", "klic", "text", "cas")
     out = []
     for x in z.get("chyby") or []:
-        if isinstance(x, dict) and x.get("id") in platne:  # položka, která už v Připomínkách není, chybu neukazuje
+        # položka, která už v Připomínkách není, chybu neukazuje; nepřidaná položka (featura 2) id nemá, ukazuje se 24 h
+        if isinstance(x, dict) and (x.get("id") in platne or (x.get("op") == "pridat" and x.get("klic"))):
             out.append(dict({k: x.get(k) for k in pole}, stav="chyba", znovu=False))
     for x in z.get("probiha") or []:
         if isinstance(x, dict):
@@ -182,11 +183,118 @@ def pripominky_zapis_zapnuty():
     return os.path.isfile(RUTINA_PRIPOMINKY) and bool(re.match(r"^\S+ ano:", cti("stav/pripominky-overeni.txt", 2000) or ""))
 
 
+# ---------- Featura 2: Přidat na nákup (FEATURY.md Továrny, oddíl 2) ----------
+# Jen seznam Nákupy, text 1–80 znaků na 1 řádek. Text jde do AppleScriptu rutiny jen jako argument (on run argv),
+# navíc se tady (i v rutině) odmítnou znaky a slova, která v nákupu nemají co dělat a patří k AppleScriptu nebo shellu.
+# Řádek fronty: {op: "pridat", seznam, klic, text, cas}; „Vrátit“ = {op: "zrusit", seznam, klic}: dokud řádek čeká
+# ve frontě, server ho z ní rovnou vyjme, jinak ho rutina po zápisu odškrtne (nic nemaže).
+# Appka přidávání ukáže, až rutina ohlásí, že ho umí (stav/pripominky-zapis.json "umi"), jinak by starší rutina
+# řádek zahodila.
+PRIDAT_SEZNAM = "Nákupy"
+PRIDAT_MAX = 80
+KLIC_PRIDANI = re.compile(r"^[0-9a-f]{32}$")
+PRIDAT_ZAKAZANO = re.compile(r'["\\«»¬`]|do\s+shell\s+script|tell\s+application|run\s+script|osascript|on\s+run|end\s+tell', re.I)
+
+
+def pripominky_pridat_zapnuty():
+    umi = _json_soubor("stav/pripominky-zapis.json", 500_000).get("umi")
+    return pripominky_zapis_zapnuty() and isinstance(umi, list) and "pridat" in umi
+
+
+def text_nakupu(text):
+    """Oříznutý text, nebo None. 1–80 znaků, 1 řádek, bez řídicích znaků a bez AppleScriptu."""
+    if not isinstance(text, str) or re.search(r"[\r\n\u2028\u2029]", text):
+        return None
+    t = re.sub(r"[ \t]+", " ", text.strip())
+    if not t or len(t) > PRIDAT_MAX or PRIDAT_ZAKAZANO.search(t):
+        return None
+    if any(unicodedata.category(c) in ("Cc", "Zl", "Zp") for c in t):  # nový řádek, tabulátor, \u2028…
+        return None
+    return t
+
+
+def _norm(t):
+    """Pro hlídání duplicit: bez velikosti písmen, emoji a nadbytečných mezer („test domova MLÉKO 🥛“ = „Test Domova mléko“)."""
+    t = unicodedata.normalize("NFC", str(t or ""))
+    t = "".join(c for c in t if unicodedata.category(c) not in ("So", "Sk", "Cf", "Cs") and c not in "\ufe0e\ufe0f\u20e3")
+    return re.sub(r"\s+", " ", t).strip().casefold()
+
+
+def _v_nakupech(text):
+    """Je text už v Nákupech (poslední export), nebo čeká na přidání (fronta, právě zapisované)?"""
+    n = _norm(text)
+    for s in pripominky():
+        if s["nazev"] == PRIDAT_SEZNAM and any(_norm(x["text"]) == n or _norm(x["text"].split(" › ")[-1]) == n for x in s["polozky"]):
+            return True
+    if any(p.get("seznam") == PRIDAT_SEZNAM and _norm(p.get("nazev")) == n for p in pripominky_export()):
+        return True
+    z = _json_soubor("stav/pripominky-zapis.json", 500_000)
+    zrusene = {x.get("klic") for x in _fronta_radky() if x.get("op") == "zrusit"}
+    return any(isinstance(x, dict) and x.get("op") == "pridat" and x.get("klic") not in zrusene and _norm(x.get("text")) == n
+               for x in _fronta_radky() + list(z.get("probiha") or []))
+
+
+def pridani_do_fronty(d, test=False):
+    """Featura 2: op pridat / zrusit. Vrací (řádek, None), nebo (None, chyba); chyba „duplicita“ = už v Nákupech je."""
+    op, seznam = d.get("op"), d.get("seznam")
+    if seznam != PRIDAT_SEZNAM:
+        return None, "přidávat jde jen do Nákupů"
+    if not test and not pripominky_pridat_zapnuty():
+        return None, "přidávání do Nákupů zatím není zapnuté"
+    ted = datetime.datetime.now().isoformat(timespec="seconds")
+    p = os.path.join(MINIE, FRONTA)
+    if op == "zrusit":
+        klic = d.get("klic")
+        if not isinstance(klic, str) or not KLIC_PRIDANI.match(klic):
+            return None, "neplatný klíč"
+        if test:
+            return {"op": "zrusit", "seznam": seznam, "klic": klic, "cas": ted}, None
+        with ZAMEK, open(p + ".lock", "w") as zamek:
+            fcntl.flock(zamek, fcntl.LOCK_EX)
+            radky = _fronta_radky()
+            if any(x.get("op") == "pridat" and x.get("klic") == klic for x in radky):
+                # ještě nezapsané: jen vyjmout z fronty, do Připomínek se nic nedostane
+                with open(p + ".tmp", "w", encoding="utf-8") as f:
+                    for x in radky:
+                        if not (x.get("klic") == klic and x.get("op") == "pridat"):
+                            f.write(json.dumps(x, ensure_ascii=False) + "\n")
+                os.replace(p + ".tmp", p)
+                return {"op": "zrusit", "seznam": seznam, "klic": klic, "cas": ted, "hned": True}, None
+            z = _json_soubor("stav/pripominky-zapis.json", 500_000)
+            znamy = [x for x in list(z.get("probiha") or []) + list(z.get("pridane") or [])
+                     if isinstance(x, dict) and x.get("op") == "pridat" and x.get("klic") == klic]
+            if not znamy:
+                return None, "přidání neznám"
+            if len(radky) >= FRONTA_MAX:
+                return None, "fronta je plná, rutina asi neběží"
+            radek = {"op": "zrusit", "seznam": seznam, "klic": klic, "text": str(znamy[-1].get("text") or "")[:PRIDAT_MAX], "cas": ted}
+            with open(p, "a", encoding="utf-8") as f:
+                f.write(json.dumps(radek, ensure_ascii=False) + "\n")
+        return radek, None
+    text = text_nakupu(d.get("text"))
+    if text is None:
+        return None, "neplatný text"
+    if _v_nakupech(text):
+        return None, "duplicita"
+    radek = {"op": "pridat", "seznam": seznam, "klic": uuid.uuid4().hex, "text": text, "cas": ted}
+    if test:
+        return radek, None
+    with ZAMEK, open(p + ".lock", "w") as zamek:
+        fcntl.flock(zamek, fcntl.LOCK_EX)
+        if len(_fronta_radky()) >= FRONTA_MAX:
+            return None, "fronta je plná, rutina asi neběží"
+        with open(p, "a", encoding="utf-8") as f:
+            f.write(json.dumps(radek, ensure_ascii=False) + "\n")
+    return radek, None
+
+
 def pripominka_do_fronty(d, test=False):
     """Ověří požadavek z appky a přidá řádek do fronty. Vrací (řádek, None), nebo (None, chyba).
     test=True vše ověří, ale nic nezapíše."""
     if not isinstance(d, dict):
         return None, "neplatný požadavek"
+    if d.get("op") in ("pridat", "zrusit"):
+        return pridani_do_fronty(d, test)
     op, seznam, ident, text = d.get("op"), d.get("seznam"), d.get("id"), d.get("text")
     if op not in ("hotovo", "vratit"):
         return None, "neznámá operace"
@@ -862,6 +970,7 @@ def prehled():
         "pripominky_fronta": pripominky_fronta(),
         "pripominky_zapis": pripominky_zapis_zapnuty(),
         "pripominky_opakovane_ok": opakovane_povoleno(),
+        "pripominky_pridat": pripominky_pridat_zapnuty(),  # featura 2: pole Přidat na nákup, až to rutina umí
         "kalendar_tyden": kalendar_tyden(),  # featura 4 (nepovinné): STALKING 1.0 na 7 dní, None = bez souboru
         # Featura 3 a 5 (nepovinné): co je na kom v Soutěžích (None = bez souboru) a výhry nahlášené jako uplatněné
         "souteze_ukony": souteze_ukony(),
@@ -982,7 +1091,9 @@ class Obsluha(http.server.SimpleHTTPRequestHandler):
                 test = "test=1" in urllib.parse.urlsplit(self.path).query.split("&")
                 radek, chyba = pripominka_do_fronty(d, test)
                 if chyba:
-                    return self.json({"ok": False, "chyba": chyba}, 400)
+                    return self.json({"ok": False, "chyba": chyba}, 409 if chyba == "duplicita" else 400)
+                if radek.get("klic"):  # featura 2: appka potřebuje klíč pro Vrátit
+                    return self.json({"ok": True, "test": True, "radek": radek} if test else {"ok": True, "klic": radek["klic"], "hned": bool(radek.get("hned"))})
                 return self.json({"ok": True, "test": True, "radek": radek} if test else {"ok": True})
             if cesta == "/api/souteze":  # featura 3 a 5: jen přidání řádku do hlášení, ?test=1 jen ověří
                 test = "test=1" in urllib.parse.urlsplit(self.path).query.split("&")

@@ -1,6 +1,7 @@
 "use strict";
 // Domov (nový, směr A Karty, Smaragd 1.4). Bez knihoven, data z /api/prehled. Zápisy: odškrtnutí úkolu Vojty (/api/ukol)
 // a odškrtnutí sdílených Připomínek přes frontu (/api/pripominka, featura 1; zapne se, až běží rutina cz.minie.pripominky).
+// Přidat na nákup: stejná fronta, op pridat / zrusit (featura 2; pole se ukáže, až to rutina umí: pripominky_pridat).
 // Soutěže: Odesláno / Vynechat / Uplatněno přes /api/souteze (featura 3 a 5, zapisuje relace Soutěže).
 // Podle ~/kod/tovarna/zakazky/domov/DETAIL.md. Obrazovky: Přehled · Úkoly · Nákupy · Projekty (lišta / panel),
 // úroveň 2: Soutěže, Majetek, Stav Minie, projekt v rámečku. Cesty k API a /design-system/ absolutní, ostatní relativní.
@@ -31,6 +32,8 @@ let offline = false;   // poslední načtení se nepovedlo
 let nacitani = true;   // ještě nemáme žádná data
 let casDat = null;     // kdy se data naposledy načetla
 let predchozi = "prehled", aktualni = null, hledano = "";
+const PRIDANE_MISTNI = new Map(); // featura 2: přidání z tohoto zařízení, dokud je nepotvrdí /api/prehled (klíč → {text, zruseno, t})
+let pridavam = ""; // rozepsaný text v poli Přidat na nákup (přežije překreslení)
 const MISTNI = new Map(); // odškrtnutí Připomínek odeslaná z tohoto zařízení, dokud je nepotvrdí /api/prehled (id → {op, stav, t})
 
 // ---------- Data → model ----------
@@ -183,6 +186,7 @@ function priprav(d) {
     const n = roztrid(["Nákupy"]);
     m.nakupy = { proslo: n.proslo, termin: [...n.dnes, ...n.tyden, ...n.pozdeji], bez: n.bez };
     m.pocetNakupy = n.proslo.length + m.nakupy.termin.length + n.bez.length;
+    pripravPridani(d, m);
   } catch (e) { m.chyby.add("pripominky"); }
 
   if (Array.isArray(d.ukoly_vojta)) {
@@ -205,6 +209,28 @@ function priprav(d) {
   if (!d.souteze_stat || typeof d.souteze_stat !== "object" || !d.souteze_stat.celkem) m.chyby.add("souteze");
   try { pripravSouteze(d, m); } catch (e) { m.ukony = null; m.kUplatneni = []; m.vyhryDnes = []; } // featura 3 a 5: chyba dat nesmí shodit zbytek
   return m;
+}
+
+// ---------- Featura 2: Přidat na nákup ----------
+// Duplicita: bez velikosti písmen, emoji a nadbytečných mezer (stejně jako server); u podúkolu i jen poslední část.
+const normNakup = (t) => cisty(t).toLocaleLowerCase("cs");
+const velke = (t) => t.charAt(0).toLocaleUpperCase("cs") + t.slice(1);
+function pripravPridani(d, m) {
+  m.pridat = d.pripominky_pridat === true;
+  m.nakupyNorm = new Set();
+  for (const s of d.pripominky) if (s.nazev === "Nákupy") for (const x of s.polozky || []) {
+    m.nakupyNorm.add(normNakup(x.text)); m.nakupyNorm.add(normNakup(String(x.text).split(" › ").pop()));
+  }
+  const fr = Array.isArray(d.pripominky_fronta) ? d.pripominky_fronta : [];
+  const zrusene = new Set(fr.filter((x) => x && x.op === "zrusit").map((x) => x.klic));
+  for (const [k, x] of PRIDANE_MISTNI) if (x.zruseno) zrusene.add(k);
+  const pol = new Map();
+  for (const x of fr) if (x && x.op === "pridat" && x.klic && !zrusene.has(x.klic)) pol.set(x.klic, { klic: x.klic, text: cisty(x.text), stav: x.stav, znovu: x.znovu === true });
+  for (const [k, x] of PRIDANE_MISTNI) if (!x.zruseno && !pol.has(k)) pol.set(k, { klic: k, text: x.text, stav: "ceka" });
+  // čekající, které už jsou v exportu (zapsáno), do Právě přidané nepatří
+  m.pridane = [...pol.values()].filter((x) => x.stav === "ceka" && !m.nakupyNorm.has(normNakup(x.text)));
+  m.chybyPridani = [...pol.values()].filter((x) => x.stav === "chyba");
+  for (const x of m.pridane) m.nakupyNorm.add(normNakup(x.text));
 }
 
 // Název úkolu (DETAIL oddíl 1, nález 9): do první dvojtečky, tečky, závorky nebo pomlčky, bez kódu, adres a cz.minie.
@@ -456,11 +482,35 @@ function volba(k, uloz) {
 }
 
 // ---------- Nákupy ----------
+// Pole „Přidat na nákup“ (FEATURY 2.3): .pole s popiskem nad polem, Enter nebo ikonové tlačítko plus.
+// Pole + tlačítko vedle sebe: Smaragd na to komponentu nemá (D13 v navrhy-ds/smaragd-1.5.md). Zatím .hlavicka-pod
+// (flex, na střed, mezera 4 px), protože .radek zarovnává na účaří a tlačítko by sedělo o 5 px výš než pole.
+function polePridat() {
+  if (!M.pridat) return "";
+  const vyp = offline ? " disabled" : "", prazdne = !pridavam.trim() || offline ? " disabled" : "";
+  return '<div class="pole" data-pridat-pole><span id="pridat-popisek">Přidat na nákup</span>'
+    + `<form class="hlavicka-pod" data-pridat novalidate><input type="text" data-pridat-text aria-labelledby="pridat-popisek" placeholder="Co došlo? Třeba mléko" maxlength="80" autocomplete="off" enterkeyhint="send"${vyp} value="${esc(pridavam)}">`
+    + `<button class="tlacitko ikonove" type="submit" aria-label="Přidat"${prazdne}>${ik("plus")}</button></form>`
+    + (offline ? "<small>Přidat jde, až bude Domov spojený s Macem.</small>" : "") + "</div>";
+}
+function hlaskyPridani() {
+  return (M.chybyPridani || []).map((x) => `<div class="hlaska pozor" role="status">${ik("pozor")}<span>${esc(velke(x.text))} se nepodařilo zapsat do Připomínek. `
+    + (x.znovu ? "Zkusím to znovu za 15 minut." : "Zapiš to prosím do Připomínek.") + "</span></div>").join("");
+}
+function skupinaPridane() {
+  return skupina("Právě přidané", "nakupy-pridane", (M.pridane || []).map((x) => `<label class="ukol"><input type="checkbox" disabled data-vypnuto="pridano" aria-label="${esc(x.text)}, zapisuji">`
+    + `<span class="na-dva-radky">${esc(x.text)} <span class="stitek"><span class="tecka"></span>zapisuji</span></span></label>`));
+}
 function obrazovkaNakupy() {
   let pod = "", telo;
   if (nacitani) telo = '<p class="slabe"><span class="kostra kratka"></span></p>' + kostraKarta("Nákupy", "nakupy", 5);
   else if (M.chyby.has("pripominky")) { pod = "z Připomínek"; telo = obrazovkaStav("chyba", "Nákupní seznam se nenačetl", "Zkusím to znovu při obnovení. Seznam máš i v Připomínkách.", { cas: naposledy() }); }
-  else if (!M.pocetNakupy) { pod = "z Připomínek"; telo = obrazovkaStav("nakupy", "Nic nechybí.", "Co dopíšeš do seznamu Nákupy v Připomínkách, objeví se tu ráno.", { akce: "" }); }
+  else if (!M.pocetNakupy) {
+    pod = "z Připomínek";
+    const nahore = M.pridat ? hlaskyPridani() + polePridat() : "";
+    telo = (nahore ? vlevo(`<div class="vlevo">${nahore}</div>`) : "") + (M.pridane && M.pridane.length ? `<div class="mrizka">${skupinaPridane()}</div>` : "")
+      + obrazovkaStav("nakupy", "Nic nechybí.", M.pridat ? "Co dojde, napiš do pole nahoře." : "Co dopíšeš do seznamu Nákupy v Připomínkách, objeví se tu ráno.", { akce: "" });
+  }
   else {
     const n = M.nakupy, c = casZ(String(D.export_cas || "").replace(" ", "T"));
     pod = M.zapis ? `${mnozne(M.pocetNakupy, "položka", "položky", "položek")} ${popisekPripominek("").replace(/^(?! )/, "· ")}`
@@ -468,9 +518,9 @@ function obrazovkaNakupy() {
     const hledat = M.pocetNakupy >= 50 ? '<label class="pole"><span>Hledat v nákupech</span><input type="search" placeholder="např. kapesníky" data-hledat autocomplete="off"></label>' : "";
     const vse = n.bez.map((p) => p.text).join(" ").toLowerCase();
     const poz = ["dj", "prstýnky", "obřad"].some((k) => vse.includes(k)) ? '<p class="slabe">V seznamu jsou zatím i svatba a úkoly. Rozdělení v Připomínkách čeká na vaše OK.</p>' : "";
-    const chz = M.zapis ? hlaskyZapisu(["Nákupy"]) : "";
-    telo = (poz || hledat || chz ? vlevo(`<div class="vlevo">${chz}${poz}${hledat}</div>`) : "") + '<div class="mrizka" data-skupiny>'
-      + skCteni(n.proslo, "Po termínu", "nakupy-proslo", true) + skCteni(n.termin, "S termínem", "nakupy-termin") + skCteni(n.bez, "Bez termínu", "nakupy-bez")
+    const chz = (M.zapis ? hlaskyZapisu(["Nákupy"]) : "") + hlaskyPridani(), pp = polePridat();
+    telo = (poz || hledat || chz || pp ? vlevo(`<div class="vlevo">${chz}${poz}${hledat}${pp}</div>`) : "") + '<div class="mrizka" data-skupiny>'
+      + skupinaPridane() + skCteni(n.proslo, "Po termínu", "nakupy-proslo", true) + skCteni(n.termin, "S termínem", "nakupy-termin") + skCteni(n.bez, "Bez termínu", "nakupy-bez")
       + '</div><div class="mrizka" data-nic hidden><div class="karta vlevo"><div class="prazdne" role="status"><b>Nic takového v seznamu není.</b>Zkus jiné slovo.</div></div></div>';
   }
   return hlavicka("Nákupy", pod) + offlineBlok() + telo;
@@ -772,6 +822,7 @@ const UROVEN2 = new Set(["souteze", "majetek", "minie", "projekt"]);
 
 function vykresli() {
   const otevrene = new Set($$("details[open][data-klic]").map((x) => x.dataset.klic));
+  const pp = $("[data-pridat-text]"), ppFokus = !!pp && document.activeElement === pp;
   M = D ? priprav(D) : null;
   for (const [id, fn] of Object.entries(OBRAZOVKY)) {
     const el = $(`[data-obrazovka="${id}"]`);
@@ -782,6 +833,7 @@ function vykresli() {
   }
   $$("details[data-klic]").forEach((x) => { if (otevrene.has(x.dataset.klic)) x.open = true; });
   const pole = $("[data-hledat]"); if (pole && hledano) { pole.value = hledano; filtruj(); }
+  const pp2 = $("[data-pridat-text]"); if (pp2 && ppFokus && !pp2.disabled) { pp2.focus({ preventScroll: true }); pp2.setSelectionRange(pp2.value.length, pp2.value.length); }
   ukaz(false);
 }
 
@@ -912,6 +964,45 @@ document.addEventListener("change", async (ev) => {
   }
 });
 
+// ---------- Zápis: přidání na nákup (featura 2) ----------
+// Server přidá řádek do fronty a vrátí klíč; do Připomínek › Nákupy ho zapíše rutina (do 1 min, jinak do 15 min).
+async function zapisPridani(telo) {
+  if (TEST && window.domovTest && window.domovTest.pridat) return window.domovTest.pridat(telo);
+  const r = await fetch("/api/pripominka", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(telo) });
+  if (!r.ok) throw new Error(String(r.status));
+  return r.json();
+}
+async function vratitPridani(klic, text) {
+  try {
+    await zapisPridani({ op: "zrusit", seznam: "Nákupy", klic });
+    PRIDANE_MISTNI.set(klic, { text, zruseno: true, t: Date.now() });
+    vykresli(); toast("Vráceno"); nacti();
+  } catch (e) { toast("Nepodařilo se vrátit, zkus to znovu.", "chyba"); }
+}
+document.addEventListener("submit", async (ev) => {
+  const f = ev.target.closest && ev.target.closest("[data-pridat]");
+  if (!f) return;
+  ev.preventDefault();
+  const inp = $("[data-pridat-text]", f), text = inp.value.replace(/\s+/g, " ").trim();
+  if (!text || inp.disabled) return;
+  if (offline) { toast("Jsi offline. Přidat jde, až bude Domov spojený s Macem.", "offline"); return; }
+  if (M.nakupyNorm.has(normNakup(text))) { toast(`${velke(text)} už v Nákupech je.`, "info"); return; }
+  inp.disabled = true; $("button", f).disabled = true;
+  try {
+    const o = await zapisPridani({ op: "pridat", seznam: "Nákupy", text });
+    PRIDANE_MISTNI.set(o.klic, { text, t: Date.now() });
+    pridavam = "";
+    vykresli();
+    const i2 = $("[data-pridat-text]"); if (i2) i2.focus({ preventScroll: true });
+    toast("Přidáno do Nákupů · zapíšu do Připomínek.", "hotovo", { text: "Vrátit", fn: () => vratitPridani(o.klic, text) });
+    nacti();
+  } catch (e) {
+    inp.disabled = false; $("button", f).disabled = false; inp.focus({ preventScroll: true });
+    if (e.message === "409") toast(`${velke(text)} už v Nákupech je.`, "info");
+    else toast("Nepodařilo se přidat, zkus to znovu.", "chyba");
+  }
+});
+
 // ---------- Klepnutí ----------
 // Vypnuté zaškrtávátko Připomínek (opakovaná, offline, z kalendáře, starší export): klepnutí na řádek řekne proč.
 // Na samotném vypnutém zaškrtávátku prohlížeč click nevyšle, proto i pointerup (jen když cílem je ono).
@@ -922,6 +1013,7 @@ function procVypnuto(t) {
   else if (vyp.dataset.vypnuto === "opakovana") toast("Opakovanou připomínku zatím odškrtni v Připomínkách.", "info");
   else if (vyp.dataset.vypnuto === "kalendar") toast("Tohle je z kalendáře, v Domově se neodškrtává.", "info");
   else if (vyp.dataset.vypnuto === "bez-id") toast("Tohle odškrtni v Připomínkách, Domov to zatím nezná.", "info");
+  else if (vyp.dataset.vypnuto === "pridano") toast("Ještě se to zapisuje do Připomínek. Odškrtnout půjde potom.", "info");
   return true;
 }
 document.addEventListener("pointerup", (ev) => { if (ev.target.matches && ev.target.matches("input[data-vypnuto]:disabled")) procVypnuto(ev.target); });
@@ -943,7 +1035,13 @@ function zavriList() {
   const z = $(`[data-list="${o.dataset.z}"]`); if (z) z.focus();
 }
 document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") zavriList(); });
-document.addEventListener("input", (ev) => { if (ev.target.matches("[data-hledat]")) filtruj(); });
+document.addEventListener("input", (ev) => {
+  if (ev.target.matches("[data-hledat]")) filtruj();
+  if (ev.target.matches("[data-pridat-text]")) { // prázdný text: tlačítko vypnuté, žádná chyba
+    pridavam = ev.target.value;
+    const b = ev.target.form && $("button", ev.target.form); if (b) b.disabled = !pridavam.trim() || offline;
+  }
+});
 
 // ---------- Načtení dat ----------
 function ulozene() {
@@ -963,6 +1061,7 @@ async function nacti(rucne = false) {
     else { const r = await fetch("/api/prehled", { cache: "no-store" }); if (!r.ok) throw new Error(String(r.status)); d = await r.json(); }
     offline = false; nacitani = false; casDat = new Date();
     for (const [id, x] of MISTNI) if (x.t < zacatek) MISTNI.delete(id); // od teď stav nese fronta na serveru
+    for (const [k, x] of PRIDANE_MISTNI) if (x.t < zacatek) PRIDANE_MISTNI.delete(k); // featura 2: stejně
     for (const [id, x] of SOUT_MISTNI) if (x.t < zacatek) SOUT_MISTNI.delete(id); // featura 3 a 5: stav nese server
     if (!TEST) try { localStorage.setItem("domov-data", JSON.stringify({ cas: casDat.toISOString(), d })); } catch (e) { /* plné úložiště */ }
     const klic = JSON.stringify(d, (k, v) => (k === "ted" ? undefined : v));
@@ -986,7 +1085,7 @@ matchMedia("(min-width: 600px)").addEventListener("change", () => ukaz(false));
 addEventListener("resize", () => { clearTimeout(ustup.r); ustup.r = setTimeout(ustup, 100); });
 addEventListener("online", () => { if (offline) nacti(); });
 // Otevřená appka se obnovuje sama: s čekajícím zápisem do Připomínek každých 30 s (štítek „zapisuji“ zmizí), jinak po 5 min.
-setInterval(() => { if (!document.hidden && D && !TEST && (M && M.cekaZapis || !casDat || Date.now() - casDat > 5 * 6e4)) nacti(); }, 30000);
+setInterval(() => { if (!document.hidden && D && !TEST && (M && (M.cekaZapis || (M.pridane && M.pridane.length)) || !casDat || Date.now() - casDat > 5 * 6e4)) nacti(); }, 30000);
 // Appka se vždy otevírá na Přehledu: při spuštění i po návratu, když byla aspoň 10 minut na pozadí.
 let skrytaOd = 0;
 document.addEventListener("visibilitychange", () => {

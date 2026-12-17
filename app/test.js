@@ -7,6 +7,8 @@
 //   /api/pripominka?test=1: server požadavek celý ověří, ale do fronty nic nezapíše; fronta je jen v prohlížeči.
 //   &fronta=ceka|chyba|chyba-konec|vratit nasimuluje stav fronty u první domácí práce, &export=stary starý export,
 //   &opakovane=ok odemkne opakované připomínky jen v prohlížeči (server je bez stav/pripominky-opakovane-ok dál odmítne).
+//   Zapne i pole Přidat na nákup (featura 2): přidání jde na /api/pripominka?test=1 (server ověří text, seznam a duplicitu,
+//   nic nezapíše), fronta je jen v prohlížeči. &pridat=ceka|chyba|chyba-konec přidá ukázkové přidání v tom stavu.
 // - ?kalendar= (featura 4) upraví stav/kalendar-tyden.json jen v prohlížeči: stary (soubor ze včerejška: akce se nepočítají, i ranní okno
 //   před souhrnem), chybi (soubor není), prazdny (týden bez akcí), nejhorsi (5 akcí dnes s dlouhými názvy, akce shodná
 //   s připomínkou, vícedenní akce), dnes0 (dnes žádná akce, zítra ano).
@@ -91,6 +93,10 @@
       text: prvni.text, stav: F.startsWith("chyba") ? "chyba" : "ceka", znovu: F === "chyba" }];
     d.pripominky_fronta = [...(d.pripominky_fronta || []), ...FRONTA];
     if (P.get("opakovane") === "ok") d.pripominky_opakovane_ok = true;
+    d.pripominky_pridat = true;
+    const PR = P.get("pridat");
+    if (PR) d.pripominky_fronta = [...d.pripominky_fronta, { op: "pridat", seznam: "Nákupy", klic: "0".repeat(32),
+      text: "Sezamový olej na wok, ten tmavý v plechovce", stav: PR.startsWith("chyba") ? "chyba" : "ceka", znovu: PR === "chyba" }];
     if (P.get("export") === "stary") d.pripominky_cas = d.ted.slice(0, 11) + "06:30";
     return d;
   }
@@ -168,6 +174,16 @@
       console.info("test: /api/pripominka?test=1", r.status, o.ok ? "ověřeno, nic nezapsáno" : o.chyba);
       if (!r.ok || !o.test) throw new Error(String(r.status));
       FRONTA.push({ op: telo.op, seznam: telo.seznam, id: telo.id, text: telo.text, stav: "ceka", znovu: false });
+    },
+    async pridat(telo) { // featura 2: server ověří, nic nezapíše
+      if (P.get("zapis") === "chyba") throw new Error("test");
+      const r = await fetch("/api/pripominka?test=1", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(telo) });
+      const o = await r.json().catch(() => ({}));
+      console.info("test: /api/pripominka?test=1", telo.op, r.status, o.ok ? "ověřeno, nic nezapsáno" : o.chyba);
+      if (!r.ok || !o.test) throw new Error(String(r.status));
+      if (telo.op === "zrusit") { const i = FRONTA.findIndex((x) => x.klic === telo.klic); if (i >= 0) FRONTA.splice(i, 1); return { ok: true }; }
+      FRONTA.push({ op: "pridat", seznam: "Nákupy", klic: o.radek.klic, text: o.radek.text, stav: "ceka", znovu: false });
+      return { ok: true, klic: o.radek.klic };
     },
     async ziskej() {
       if (STAV === "nacitani") return new Promise(() => {}); // načítání bez uložených dat: nikdy nedoběhne
