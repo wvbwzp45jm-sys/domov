@@ -102,3 +102,14 @@ Karty Aničko / Vojto (Na vás) a K uplatnění ukazují 3 nejbližší položky
 
   600: 1,8, 700: 1,7, 1024: 1,6. prohlizec.js zelené všude (i tmavý, offline).
 - **Cíl ≤ 2 nesplněn.** Na 390 v nejhorší den zbývá 2 363 px, na 2 obrazovky (1 688) chybí ~675 px. Většinu dělá druhý sloupec pod sebou (Celkem 130, Brzy výsledky 281, Kdo hraje 141, Po týdnech 78, Celý přehled 78) a Výhry 303. Otázka pro vedoucí v ROZHODNUTI.md zakázky.
+
+### Soutěže do 2 obrazovek (17. 12., rozhodla vedoucí, commit bcd9dd6, cache v27)
+„Všechny n“ je v záhlaví karty (Aničko, Vojto, K uplatnění, Výhry). Kdo hraje, Po týdnech a Celý přehled jsou ve sbaleném „Podrobnosti“. Brzy výsledky jsou jen v listu, v kartě Celkem zůstal řádek-odkaz s počtem. Ověřeno skutečným klepnutím: Brzy výsledky → list, Všechny 8 v záhlaví → list Výhry, Podrobnosti se rozbalí.
+
+| nejhorší den (`souteze=nejhorsi&vyhry=1`) | 100 % | 130 % |
+|---|---|---|
+| 390 × 844 (před → po) | 2,8 → **1,95** | 3,3 → 2,35 |
+| 360 × 780 | 3,1 → 2,14 | 3,7 → 2,58 |
+| `souteze=den` 390 / 360 | 1,86 / 2,01 | 2,21 / 2,47 |
+
+prohlizec.js zelené (390 a 360, 100 a 130 %, světlý i tmavý, offline, prázdné). R12 na 600/700/768/839 při 100 i 130 %: žádný text ani ovládání přes střed okna, 1,21–1,78 obrazovky. Mezera záhlaví → 1. řádek 8 px u všech karet, záhlaví se tlačítkem nezvětšilo (20–22 px, na 360 při 130 % 24 px).
