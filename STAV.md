@@ -12,6 +12,7 @@ Aktualizováno 13. 12. 2026.
 - Kontrola 13. 12. (tester 2×): opraveno LEGO (undefined, příležitosti jednotně), TV Sony, odkazy v přehledu soutěží, dotyk „Všechny“, Víc zkrácené (úlohy, rutiny a spotřeba v rozbalení, brzy výsledky 3 + další), projekty z Víc v appce, trezor bez technických údajů, seznam FlashSport skrytý. Knihy (&) a soutěže (Anička, „dnes“/„celkem“) opravily jejich relace.
 
 ## Čeká
+- Od 17. 12. (fáze 4 Továrny, Vojta schválil): app/ ani server.py neměnit do odvolání. Naléhavou opravu nejdřív domluvit s Továrnou. Nový Domov (směr A, Smaragd 1.4) staví Továrna vedle ostrého.
 - Od 16. 12. je Domov zakázka Továrny (velikost L, přestavba rozložení, ~/kod/tovarna/zakazky/domov/). Relace Domov dělá jen opravy dat a chyb a nové věci do existujících karet; rozložení, navigaci a strukturu obrazovek nemění.
 - Majetek: hotové jako dlaždice + karta ve Víc (16. 12.); vlastní obrazovku případně řeší Továrna.
 - Žargon v Rutinách a Spotřebě (Brána iMessage, Schvalovač, Sonnet/Opus): je to sbalené pro Vojtu, zatím nechávám.
