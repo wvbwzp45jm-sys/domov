@@ -185,10 +185,12 @@ function kartaDnes() {
   return `<section class="karta" data-karta-dnes><h2>${ik("dnes")}Dnes <span class="stitek">z Připomínek</span></h2>${h}</section>`;
 }
 
+// Celé znění úkolu: dlouhé cesty a adresy se smí zalomit za / . _ - (jinak by v úzkém sloupci přetekly)
+const zlom = (t) => esc(t).replace(/\S{20,}/g, (w) => w.replace(/([/._-])/g, "$1<wbr>"));
 function ukolRadek(u, kratky) {
   const t = cisty(u.text);
   return `<label class="ukol${u.hotovo ? " hotovo" : ""}"><input type="checkbox" data-ukol="${u.i}" aria-label="${esc(t)}"${u.hotovo ? " checked" : ""}>`
-    + `<span${kratky ? ' class="na-radek"' : ""}>${esc(kratky ? nazevUkolu(u.text) : t)}</span></label>`;
+    + `<span${kratky ? ' class="na-radek"' : ""}>${kratky ? esc(nazevUkolu(u.text)) : zlom(t)}</span></label>`;
 }
 
 function kartaVojta() {
