@@ -1,6 +1,7 @@
 "use strict";
 // Domov (nový, směr A Karty, Smaragd 1.4). Bez knihoven, data z /api/prehled. Zápisy: odškrtnutí úkolu Vojty (/api/ukol)
 // a odškrtnutí sdílených Připomínek přes frontu (/api/pripominka, featura 1; zapne se, až běží rutina cz.minie.pripominky).
+// Soutěže: Odesláno / Vynechat / Uplatněno přes /api/souteze (featura 3 a 5, zapisuje relace Soutěže).
 // Podle ~/kod/tovarna/zakazky/domov/DETAIL.md. Obrazovky: Přehled · Úkoly · Nákupy · Projekty (lišta / panel),
 // úroveň 2: Soutěže, Majetek, Stav Minie, projekt v rámečku. Cesty k API a /design-system/ absolutní, ostatní relativní.
 // ?test=1 načte test.js: zápis jen naoko (mock), stavy přes ?stav=, ?pismo=130, ?rezim=tmavy, ?rozpocet=679.
@@ -209,6 +210,7 @@ function priprav(d) {
   m.hlasky = [...(Array.isArray(d.upozorneni) ? d.upozorneni : []).map(cisty).filter(Boolean),
     ...m.spatne.map((x) => cisty(x.pozn || `${cisty(x.nazev)} nedoběhla. Podívám se na to.`))];
   if (!d.souteze_stat || typeof d.souteze_stat !== "object" || !d.souteze_stat.celkem) m.chyby.add("souteze");
+  try { pripravSouteze(d, m); } catch (e) { m.ukony = null; m.kUplatneni = []; m.vyhryDnes = []; } // featura 3 a 5: chyba dat nesmí shodit zbytek
   return m;
 }
 
@@ -268,11 +270,13 @@ function kartaDnes() {
   if (M.chyby.has("pripominky")) return karta_chyba("dnes", "Dnes", "Připomínky se nenačetly, ostatní je v pořádku");
   const ak = (M.kal && M.kal.dnes) || [], pr = M.doma.proslo;
   // Featura 4: dnešní připomínky a dnešní akce ze STALKING v jednom řádku, podle času
-  const dd = [...M.doma.dnes.map((x) => ({ cas: x.cas || "", text: x.text })), ...ak.map((a) => ({ cas: a.cas, text: akceKratce(a) }))]
+  // Featura 5: výhra v den termínu přímo ze statistik soutěží (bez času, na začátek řádku)
+  const dd = [...M.doma.dnes.map((x) => ({ cas: x.cas || "", text: x.text })), ...ak.map((a) => ({ cas: a.cas, text: akceKratce(a) })),
+    ...(M.vyhryDnes || []).map((v) => ({ cas: "", text: vyhraKratce(v) }))]
     .sort((a, b) => (a.cas ? a.cas.padStart(5, "0") : "").localeCompare(b.cas ? b.cas.padStart(5, "0") : ""));
   let h = "";
   if (dd.length) {
-    const kam = M.doma.dnes.length ? "#ukoly-dnes" : "#ukoly-kalendar";
+    const kam = M.doma.dnes.length ? "#ukoly-dnes" : ak.length ? "#ukoly-kalendar" : "#souteze";
     h += `<a class="radek" href="${kam}" data-plny><span class="na-radek"><b>${dd.length} dnes</b> · ${esc(dd.map((x) => (x.cas ? x.cas + " " : "") + x.text).join(", "))}</span>${ik("dal")}</a>`;
   }
   if (pr.length) h += `<a class="radek prosle" href="#ukoly-proslo" data-plny><span class="na-radek"><b>${pr.length} po termínu</b> · ${esc(pr.map((x) => x.text).join(", "))}</span>${ik("dal")}</a>`;
@@ -531,6 +535,149 @@ function mdJednoduse(t) {
   if (seznam) out.push("</ul>");
   return '<div class="md">' + out.join("") + "</div>";
 }
+// ---------- Featura 3 a 5: Soutěže, co je na tobě (Na vás) a výhry k uplatnění ----------
+// Data: souteze_ukony (stav/souteze-ukony.json od relace Soutěže, server už vyřadí prošlé a nahlášené a zúží kdo)
+// a souteze_stat.vyhry[] s poli id, termin, akce (skripty/souteze_statistiky.py). Appka nic z volného textu neparsuje.
+// Odesláno / Vynechat / Uplatněno jde přes POST /api/souteze do data/souteze-hlaseni.jsonl, do trackeru to přepíše relace.
+const SOUT_MISTNI = new Map(); // `${id}|${kdo}` → {stav, t}: nahlášeno z tohoto zařízení, dokud to nepotvrdí /api/prehled
+const OSLOVENI = { A: "Aničko", V: "Vojto" };
+const TYP_UKONU = { email: "e-mailem", chrome: "v Chromu na Macu", odkaz: "na webu" };
+const ISO_CAS = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/;
+const skrytoMistne = (id, kdo) => { const x = SOUT_MISTNI.get(`${id}|${kdo}`); return !!x && x.stav !== "vratit"; };
+function pripravSouteze(d, m) {
+  const u = d.souteze_ukony;
+  m.ukony = null;
+  if (u && typeof u === "object" && Array.isArray(u.ukony)) {
+    const na = { A: [], V: [] };
+    for (const x of u.ukony) {
+      const c = x && ISO_CAS.exec(String(x.do || ""));
+      if (!c || !x.id || !TYP_UKONU[x.typ]) continue;
+      const kdy = new Date(+c[1], c[2] - 1, +c[3], +(c[4] || 23), +(c[5] || 59));
+      for (const k of Array.isArray(x.kdo) ? x.kdo : []) if (na[k] && !skrytoMistne(x.id, k)) na[k].push({ ...x, kdy });
+    }
+    for (const k in na) na[k].sort((a, b) => a.kdy - b.kdy);
+    // Data starší než dnešní ráno (FEATURY 3.3): čas souboru před dneškem 5:00
+    const c = ISO_CAS.exec(String(u.cas || ""));
+    const cas = c ? new Date(+c[1], c[2] - 1, +c[3], +(c[4] || 0), +(c[5] || 0)) : null;
+    m.ukony = { A: na.A, V: na.V, stary: !cas || cas < new Date(+m.ted + 5 * 36e5) };
+  }
+  // Featura 5: jen výhry s termínem (pevný tvar ze skriptu), bez nahlášených, nejbližší nahoře, prošlé 7 dní „propadlo?“
+  const upl = new Set(Array.isArray(d.souteze_uplatnene) ? d.souteze_uplatnene : []);
+  const s = d.souteze_stat && typeof d.souteze_stat === "object" ? d.souteze_stat : {};
+  m.kUplatneni = [];
+  for (const v of Array.isArray(s.vyhry) ? s.vyhry : []) {
+    const c = v && /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v.termin || ""));
+    if (!c || !v.id || (v.akce !== "uplatnit" && v.akce !== "vyzvednout") || upl.has(v.id) || skrytoMistne(v.id, v.kdo)) continue;
+    const t = den0(+c[1], +c[2], +c[3]), r = Math.round((t - m.ted) / 864e5);
+    if (r >= -7) m.kUplatneni.push({ ...v, kdo: v.kdo === "A" ? "A" : "V", t, r });
+  }
+  m.kUplatneni.sort((a, b) => a.t - b.t);
+  m.vyhryDnes = m.kUplatneni.filter((v) => v.r === 0);
+}
+const AKCE_VYHRY = { uplatnit: "Uplatnit", vyzvednout: "Vyzvednout" };
+const vyhraKratce = (v) => `${v.kdo}: ${AKCE_VYHRY[v.akce]} ${cisty(v.nazev)}`;
+// Vpravo v řádku jen termín (ikona dal uvnitř, aby text zabral zbytek řádku)
+const vpravoDal = (h) => `<span class="vpravo">${h} ${ik("dal")}</span>`;
+function terminUkonu(x) {
+  const dnes = x.kdy.toDateString() === M.ted.toDateString(), hm = casT(x.kdy);
+  if (dnes) return `<span class="stitek pozor">${hm === "23:59" ? "do půlnoci" : `do ${hm}`}</span>`;
+  return `do ${x.kdy.getDate()}. ${x.kdy.getMonth() + 1}.`;
+}
+function terminVyhry(v) {
+  if (v.r < 0) return '<span class="stitek chyba">propadlo?</span>';
+  if (v.r <= 3) return `<span class="stitek pozor">${v.r === 0 ? "dnes" : v.r === 1 ? "zítra" : `za ${v.r} dny`}</span>`;
+  return `${v.akce === "uplatnit" ? "do " : ""}${v.t.getDate()}. ${v.t.getMonth() + 1}.`;
+}
+const radekUkonu = (x, k) => `<a class="radek" href="#souteze" role="button" data-ukon="${esc(x.id)}" data-kdo="${k}"><span class="na-dva-radky">${esc(cisty(x.nazev))}<span class="slabe"> · ${TYP_UKONU[x.typ]}</span></span>${vpravoDal(terminUkonu(x))}</a>`;
+function blokNaVas() {
+  const u = M.ukony; if (!u) return ""; // bez souboru blok není (obrazovka jako po přestavbě A)
+  const n = (u.A.length ? 1 : 0) + (u.V.length ? 1 : 0);
+  const karta = (k) => (u[k].length ? `<section class="karta${n === 1 ? " vlevo" : ""}" data-na-vas="${k}"><h2>${OSLOVENI[k]} <span class="osoba" aria-label="${OSOBA[k][1]}">${k}</span></h2>${u[k].map((x) => radekUkonu(x, k)).join("")}</section>` : "");
+  const obsah = n ? karta("A") + karta("V") : '<div class="karta vlevo"><div class="prazdne" role="status">Na vás dnes nic nečeká.</div></div>';
+  // nadpis jen v levém sloupci (.vlevo), na střední tak nic nejde přes střed okna
+  return `<section data-blok="na-vas">${vlevo('<h2 class="oddil vlevo">Na vás</h2>')}`
+    + (u.stary ? vlevo('<p class="slabe vlevo"><span class="stitek pozor">ze včerejška</span> · dnešní soutěže se ještě nenačetly</p>') : "")
+    + `<div class="mrizka">${obsah}</div></section>`;
+}
+function kartaUplatneni() {
+  const v = M.kUplatneni; if (!v || !v.length) return ""; // nic k uplatnění: karta se neukazuje
+  const r = (x) => `<a class="radek" href="#souteze" role="button" data-vyhra="${esc(x.id)}"><span class="na-dva-radky">${osobaZnak(x.kdo)}${esc(cisty(x.nazev))}<span class="slabe"> · ${x.akce}</span></span>${vpravoDal(terminVyhry(x))}</a>`;
+  return `<section class="karta" data-karta="k-uplatneni"><h2>${ik("kalendar")}K uplatnění</h2>${v.map(r).join("")}</section>`;
+}
+// List zespodu: Napsat e-mail / Otevřít soutěž, pak Odesláno (.ukol) a Vynechat; u výhry Uplatněno
+let LIST_S = null;
+function otevriListSouteze(h, polozka, odkud) {
+  const o = $("#list");
+  $(".list", o).innerHTML = h + '<div class="akce-dole"><button class="tlacitko plne" type="button" data-zavrit>Zavřít</button></div>';
+  o.hidden = false; o.dataset.z = ""; LIST_S = { ...polozka, odkud };
+  $("[data-zavrit]", o).focus();
+}
+function listUkonu(x, k) {
+  const r = (n, h) => `<div class="radek"><span class="slabe">${n}</span><span>${h}</span></div>`;
+  let h = `<h2 id="list-nadpis">${esc(cisty(x.nazev))}</h2>` + (x.co ? `<p>${esc(cisty(x.co))}</p>` : "");
+  if (x.typ === "email") {
+    const mailto = `mailto:${x.komu}?subject=${encodeURIComponent(x.predmet || "")}&body=${encodeURIComponent(x.odpoved || "")}`;
+    h += r("Komu", zlom(x.komu)) + r("Předmět", esc(x.predmet || "")) + r("Odpověď", zlom(x.odpoved || ""))
+      + `<div class="tlacitka"><a class="tlacitko hlavni" href="${esc(mailto)}">Napsat e-mail</a></div>`
+      // Anička posílá ze svého Gmailu, soutěžní účet vbruk je Vojtův (FEATURY 3.6, Kritik)
+      + `<p class="slabe">${k === "A" ? "Odešli ze svého Gmailu." : "Odešli ze soutěžního Gmailu."}</p>`;
+  } else if (x.typ === "chrome") h += "<p>Karta čeká v Chromu na Macu, odklikni ji u Macu nebo přes Sdílení obrazovky.</p>";
+  else if (/^https?:\/\//.test(x.odkaz || "")) h += `<div class="tlacitka"><a class="tlacitko" href="${esc(x.odkaz)}" target="_blank" rel="noopener noreferrer">Otevřít soutěž</a></div>`;
+  const vyp = offline ? " disabled" : "";
+  return h + `<label class="ukol"><input type="checkbox" data-sout-stav="odeslano"${vyp}><span>Odesláno</span></label>`
+    + `<div class="tlacitka"><button class="tlacitko jemne" type="button" data-sout-stav="vynechat"${vyp}>Vynechat</button></div>`;
+}
+function listVyhry(v) {
+  const kdy = `${v.t.getDate()}. ${v.t.getMonth() + 1}. ${v.t.getFullYear()}`;
+  const co = v.r < 0 ? `Termín byl ${kdy}. Jestli je výhra uplatněná, označ to.` : v.akce === "uplatnit" ? `Uplatnit do ${kdy}.` : `Vyzvednout ${kdy}.`;
+  return `<h2 id="list-nadpis">${esc(cisty(v.nazev))}</h2><p>${osobaZnak(v.kdo)}${co}</p>`
+    + `<label class="ukol"><input type="checkbox" data-sout-stav="uplatneno"${offline ? " disabled" : ""}><span>Uplatněno</span></label>`;
+}
+async function zapisSouteze(telo) {
+  if (TEST && window.domovTest && window.domovTest.soutez) return window.domovTest.soutez(telo);
+  const r = await fetch("/api/souteze", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(telo) });
+  if (!r.ok) throw new Error(String(r.status));
+}
+async function nahlasSoutez(stav) {
+  const p = LIST_S; if (!p) return;
+  if (offline) { toast("Jsi offline. Označit jde, až bude Domov spojený s Macem.", "offline"); return; }
+  const telo = { id: p.id, kdo: p.kdo, stav };
+  try {
+    await zapisSouteze(telo);
+    SOUT_MISTNI.set(`${p.id}|${p.kdo}`, { stav, t: Date.now() });
+    zavriList(); vykresli();
+    const text = stav === "uplatneno" ? "Zapsáno · Minie to převezme do trackeru." : stav === "vynechat" ? "Vynecháno · Minie to ráno převezme." : "Zapsáno · Minie to ráno převezme do trackeru.";
+    toast(text, "hotovo", { text: "Vrátit", fn: async () => {
+      try { await zapisSouteze({ ...telo, stav: "vratit" }); SOUT_MISTNI.set(`${p.id}|${p.kdo}`, { stav: "vratit", t: Date.now() }); toast("Vráceno"); nacti(); }
+      catch (e) { toast("Nepodařilo se vrátit, zkus to znovu.", "chyba"); }
+    } });
+    nacti();
+  } catch (e) {
+    const x = $('#list input[data-sout-stav]'); if (x) x.checked = false;
+    toast("Nepodařilo se uložit, zkus to znovu.", "chyba");
+  }
+}
+document.addEventListener("click", (ev) => {
+  const t = ev.target, a = t.closest && t.closest("[data-ukon], [data-vyhra]");
+  if (a && M) {
+    ev.preventDefault();
+    if (a.dataset.ukon) {
+      const k = a.dataset.kdo, x = ((M.ukony || {})[k] || []).find((y) => y.id === a.dataset.ukon);
+      if (x) otevriListSouteze(listUkonu(x, k), { id: x.id, kdo: k }, a);
+    } else {
+      const v = (M.kUplatneni || []).find((y) => y.id === a.dataset.vyhra);
+      if (v) otevriListSouteze(listVyhry(v), { id: v.id, kdo: v.kdo }, a);
+    }
+    return;
+  }
+  const b = t.closest && t.closest("button[data-sout-stav]");
+  if (b) nahlasSoutez(b.dataset.soutStav);
+});
+document.addEventListener("change", (ev) => {
+  const x = ev.target.closest && ev.target.closest("input[data-sout-stav]");
+  if (x && x.checked) nahlasSoutez(x.dataset.soutStav);
+});
+
 const LISTY = {};
 function obrazovkaSouteze() {
   let telo;
@@ -559,8 +706,10 @@ function obrazovkaSouteze() {
     const tydny = (s.po_tydnech || []).slice(-8), mx = Math.max(1, ...tydny.map((t) => N(t.hrano)));
     const graf = tydny.map((t) => `<div class="pruh"><span>${denZ(t.tyden)}</span><span class="vpravo">hráno ${N(t.hrano)} · výhry ${N(t.vyhrano)}</span><div class="stopa"><div style="width:${Math.round((100 * N(t.hrano)) / mx)}%"></div></div></div>`).join("");
     const ces = `${String(N(c.win_rate)).replace(".", ",")}${NB}%`;
-    telo = `<div class="mrizka"><div>
-<div class="hlaska" role="status">${ik("soutez")}<span>${odkazy(odp)}</span></div>${kVyhry}</div><div>
+    // Featura 3 a 5: Na vás za odpovědí (vlastní mřížka, dvě karty vedle sebe), K uplatnění nad výhrami
+    const naVas = blokNaVas(), hl = `<div class="hlaska" role="status">${ik("soutez")}<span>${odkazy(odp)}</span></div>`;
+    telo = (naVas ? vlevo(`<div class="vlevo">${hl}</div>`) + naVas : "") + `<div class="mrizka"><div>
+${naVas ? "" : hl}${kartaUplatneni()}${kVyhry}</div><div>
 <section class="karta"><h2>${ik("cena")}Celkem</h2><div class="radek"><span>Získáno</span><span class="vpravo">${kc(c.ziskano_kc || 0)}</span></div><p class="slabe">Hráno ${cislo(c.hrano || 0)} · čeká na los ${cislo(c.cekame || 0)} · úspěšnost ${ces}</p></section>
 ${kBrzy}${kdo ? `<section class="karta"><h2>${ik("info")}Kdo hraje</h2>${kdo}</section>` : ""}
 ${graf ? `<section class="karta"><details data-klic="tydny"><summary>Po týdnech</summary>${graf}</details></section>` : ""}
@@ -821,6 +970,7 @@ async function nacti(rucne = false) {
     else { const r = await fetch("/api/prehled", { cache: "no-store" }); if (!r.ok) throw new Error(String(r.status)); d = await r.json(); }
     offline = false; nacitani = false; casDat = new Date();
     for (const [id, x] of MISTNI) if (x.t < zacatek) MISTNI.delete(id); // od teď stav nese fronta na serveru
+    for (const [id, x] of SOUT_MISTNI) if (x.t < zacatek) SOUT_MISTNI.delete(id); // featura 3 a 5: stav nese server
     if (!TEST) try { localStorage.setItem("domov-data", JSON.stringify({ cas: casDat.toISOString(), d })); } catch (e) { /* plné úložiště */ }
     const klic = JSON.stringify(d, (k, v) => (k === "ted" ? undefined : v));
     if (rucne || byl || klic !== klicDat || !D) { D = d; klicDat = klic; vykresli(); } else D.ted = d.ted;

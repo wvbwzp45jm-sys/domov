@@ -1,10 +1,11 @@
 #!/usr/bin/python3 -I
 """Domov: rodinná appka Minie. Server jen ze standardní knihovny Pythonu.
 
-Skoro jen čte. Data bere z ~/minie (stav/, data/, projekty/). Zapisuje jen tři věci:
+Skoro jen čte. Data bere z ~/minie (stav/, data/, projekty/). Zapisuje jen čtyři věci:
 odškrtnutí úkolu v data/ukoly-vojta.md (POST /api/ukol), knižní nákupy v data/knihy.json (POST /api/knihy)
-a frontu odškrtnutí sdílených Připomínek data/pripominky-fronta.jsonl (POST /api/pripominka, do Připomínek
-ji zapisuje až rutina cz.minie.pripominky, featura 1 Továrny).
+frontu odškrtnutí sdílených Připomínek data/pripominky-fronta.jsonl (POST /api/pripominka, do Připomínek
+ji zapisuje až rutina cz.minie.pripominky, featura 1 Továrny) a hlášení ze Soutěží data/souteze-hlaseni.jsonl
+(POST /api/souteze, Odesláno / Vynechat / Uplatněno; do trackeru je přepíše relace Soutěže, featura 3 a 5).
 Přehled úloh a rutin čte stav/ulohy.json, plisty cz.minie.*, logy rutin (jen čas a kód konce)
 a `launchctl list`; trezor jen pingne na /api/version.
 Servíruje jen soubory z povoleného seznamu (appka, vybrané projekty, design systém), nic z trezoru, rodiny ani logů.
@@ -685,6 +686,154 @@ def kalendar_tyden():
         return None
 
 
+# ---------- Soutěže: co je na tobě a výhry k uplatnění (featura 3 a 5, FEATURY.md Továrny) ----------
+# Relace Soutěže píše stav/souteze-ukony.json (co mají Vojta a Anička odkliknout nebo odeslat) a ve statistikách
+# u výher pole id, termin, akce (skripty/souteze_statistiky.py). Domov jen přidává hlášení do
+# data/souteze-hlaseni.jsonl (pod zámkem); relace je na začátku běhu převezme (skripty/souteze_hlaseni.py)
+# a zapíše do trackeru. Odkazy a adresy z webů soutěží jsou data: appka je ukáže jen jako odkaz ven.
+SOUTEZE_HLASENI = "data/souteze-hlaseni.jsonl"
+SOUTEZE_ZPRACOVANO = "data/souteze-hlaseni-zpracovano.jsonl"
+SOUTEZE_HLASENI_MAX = 500
+SOUTEZE_STAVY = {"odeslano", "vynechat", "uplatneno", "vratit"}
+ID_SOUTEZE = re.compile(r"^[A-Za-z0-9._:-]{1,60}$")
+EMAIL = re.compile(r"^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24}$")
+DO_SOUTEZE = re.compile(r"^(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2}))?")
+
+
+def _kdo_soutez(k):
+    k = str(k or "").upper().replace(" ", "")
+    return {"V": ["V"], "A": ["A"], "V+A": ["V", "A"], "A+V": ["V", "A"]}.get(k, [])
+
+
+def _jsonl(rel, max_bytes):
+    p = os.path.join(MINIE, rel)
+    try:
+        with open(p, encoding="utf-8", errors="replace") as f:
+            f.seek(max(0, os.path.getsize(p) - max_bytes))
+            t = f.read()
+    except OSError:
+        return []
+    out = []
+    for r in t.splitlines():
+        try:
+            x = json.loads(r)
+        except ValueError:
+            continue
+        if isinstance(x, dict):
+            out.append(x)
+    return out
+
+
+def souteze_hotove(od):
+    """{(id, kdo)} s posledním hlášením odeslano/vynechat/uplatneno. Nezpracovaná hlášení vždy, zpracovaná jen
+    novější než `od` (čas souboru s úkony nebo statistik): to pokryje chvíli, kdy relace už hlášení převzala,
+    ale ještě nepřepsala starý soubor. Po novém souboru rozhoduje relace (smí věc nabídnout znovu)."""
+    stav = {}
+    for x in [x for x in _jsonl(SOUTEZE_ZPRACOVANO, 300_000) if od and str(x.get("cas") or "") >= od] + _jsonl(SOUTEZE_HLASENI, 300_000):
+        if x.get("id") and x.get("kdo") in ("V", "A") and x.get("stav") in SOUTEZE_STAVY:
+            stav[(str(x["id"]), x["kdo"])] = x["stav"]
+    return {k for k, v in stav.items() if v != "vratit"}
+
+
+def _ukony_soubor():
+    d = _json_soubor("stav/souteze-ukony.json", 300_000)
+    return d if isinstance(d.get("ukony"), list) else None
+
+
+def _ukon(x):
+    """Jeden úkon z relace, jen známá pole a jen bezpečné hodnoty. Neplatný = None."""
+    if not isinstance(x, dict):
+        return None
+    ident, typ, kdo = str(x.get("id") or ""), x.get("typ"), _kdo_soutez(x.get("kdo"))
+    if not ID_SOUTEZE.match(ident) or typ not in ("email", "chrome", "odkaz") or not kdo:
+        return None
+    nazev = re.sub(r"\s+", " ", str(x.get("nazev") or "")).strip()[:200]
+    m = DO_SOUTEZE.match(str(x.get("do") or ""))
+    if not nazev or not m:
+        return None
+    u = {"id": ident, "kdo": kdo, "typ": typ, "nazev": nazev, "co": re.sub(r"\s+", " ", str(x.get("co") or "")).strip()[:300],
+         "do": m.group(1) + "T" + (m.group(2) or "23:59")}
+    if typ == "email":
+        komu = str(x.get("komu") or "").strip()
+        if not EMAIL.match(komu):
+            return None
+        u.update(komu=komu, predmet=str(x.get("predmet") or "").replace("\n", " ").strip()[:200],
+                 odpoved=str(x.get("odpoved") or "").strip()[:2000])
+    if typ == "odkaz":
+        odkaz = str(x.get("odkaz") or "").strip()
+        if not re.match(r"^https?://[^\s<>\"]{1,1000}$", odkaz):
+            return None
+        u["odkaz"] = odkaz
+    return u
+
+
+def souteze_ukony():
+    """Featura 3: stav/souteze-ukony.json bez položek po termínu a bez nahlášených (kdo se zúží na ty, na kom věc
+    ještě je). Chybějící nebo neplatný soubor = None (appka blok Na vás neukáže)."""
+    d = _ukony_soubor()
+    if d is None:
+        return None
+    cas = str(d.get("cas") or "")[:16]
+    hotove, ted = souteze_hotove(cas), datetime.datetime.now().isoformat(timespec="minutes")
+    out = []
+    for x in d["ukony"]:
+        u = _ukon(x)
+        if not u or u["do"] < ted:
+            continue
+        u["kdo"] = [k for k in u["kdo"] if (u["id"], k) not in hotove]
+        if u["kdo"]:
+            out.append(u)
+    return {"cas": cas, "ukony": out}
+
+
+def souteze_uplatnene():
+    """Featura 5: id výher, které někdo v Domově označil Uplatněno a relace je ještě nepřepsala ve statistikách."""
+    s = souteze_stat()
+    if not isinstance(s, dict):
+        return []
+    vyhry = {v.get("id") for v in s.get("vyhry") or [] if isinstance(v, dict) and v.get("id")}
+    return sorted({i for i, _ in souteze_hotove(str(s.get("cas") or "")[:16]) if i in vyhry})
+
+
+def soutez_hlaseni(d, test=False):
+    """Ověří hlášení z appky a přidá řádek do data/souteze-hlaseni.jsonl. Vrací (řádek, None), nebo (None, chyba).
+    id musí být v aktuálních úkonech (s daným kdo), u Uplatněno mezi výhrami s termínem."""
+    if not isinstance(d, dict):
+        return None, "neplatný požadavek"
+    ident, kdo, stav = d.get("id"), d.get("kdo"), d.get("stav")
+    if stav not in SOUTEZE_STAVY:
+        return None, "neznámý stav"
+    if kdo not in ("V", "A"):
+        return None, "neplatné kdo"
+    if not isinstance(ident, str) or not ID_SOUTEZE.match(ident):
+        return None, "neplatné id"
+    nazev, druh = None, None
+    if stav in ("odeslano", "vynechat", "vratit"):
+        for x in (_ukony_soubor() or {}).get("ukony") or []:
+            u = _ukon(x)
+            if u and u["id"] == ident and kdo in u["kdo"]:
+                nazev, druh = u["nazev"], "ukon"
+    if nazev is None and stav in ("uplatneno", "vratit"):
+        s = souteze_stat()
+        for v in (s.get("vyhry") if isinstance(s, dict) else None) or []:
+            if isinstance(v, dict) and v.get("id") == ident and v.get("akce") and v.get("kdo") == kdo:
+                nazev, druh = str(v.get("nazev") or "")[:200], "vyhra"
+    if nazev is None:
+        return None, "taková položka v Soutěžích není"
+    radek = {"id": ident, "kdo": kdo, "stav": stav, "cas": datetime.datetime.now().isoformat(timespec="seconds"),
+             "nazev": nazev, "druh": druh}
+    if test:
+        return radek, None
+    p = os.path.join(MINIE, SOUTEZE_HLASENI)
+    with ZAMEK, open(p + ".lock", "w") as zamek:
+        fcntl.flock(zamek, fcntl.LOCK_EX)
+        if len(_jsonl(SOUTEZE_HLASENI, 1_000_000)) >= SOUTEZE_HLASENI_MAX:
+            return None, "hlášení je moc, relace Soutěže je asi nepřebírá"
+        with open(p, "a", encoding="utf-8") as f:
+            f.write(json.dumps(radek, ensure_ascii=False) + "\n")
+    return radek, None
+
+
 def prehled():
     return {
         "ukoly_vojta": ukoly_vojta(),
@@ -714,6 +863,9 @@ def prehled():
         "pripominky_zapis": pripominky_zapis_zapnuty(),
         "pripominky_opakovane_ok": opakovane_povoleno(),
         "kalendar_tyden": kalendar_tyden(),  # featura 4 (nepovinné): STALKING 1.0 na 7 dní, None = bez souboru
+        # Featura 3 a 5 (nepovinné): co je na kom v Soutěžích (None = bez souboru) a výhry nahlášené jako uplatněné
+        "souteze_ukony": souteze_ukony(),
+        "souteze_uplatnene": souteze_uplatnene(),
     }
 
 
@@ -812,7 +964,7 @@ class Obsluha(http.server.SimpleHTTPRequestHandler):
 
     def do_POST(self):
         cesta = urllib.parse.urlsplit(self.path).path
-        if cesta not in ("/api/ukol", "/api/knihy", "/api/pripominka"):
+        if cesta not in ("/api/ukol", "/api/knihy", "/api/pripominka", "/api/souteze"):
             return self.send_error(405)
         # Jen z vlastní stránky: JSON a Origin (pokud je) ze stejného hostitele.
         origin = self.headers.get("Origin")
@@ -829,6 +981,12 @@ class Obsluha(http.server.SimpleHTTPRequestHandler):
             if cesta == "/api/pripominka":
                 test = "test=1" in urllib.parse.urlsplit(self.path).query.split("&")
                 radek, chyba = pripominka_do_fronty(d, test)
+                if chyba:
+                    return self.json({"ok": False, "chyba": chyba}, 400)
+                return self.json({"ok": True, "test": True, "radek": radek} if test else {"ok": True})
+            if cesta == "/api/souteze":  # featura 3 a 5: jen přidání řádku do hlášení, ?test=1 jen ověří
+                test = "test=1" in urllib.parse.urlsplit(self.path).query.split("&")
+                radek, chyba = soutez_hlaseni(d, test)
                 if chyba:
                     return self.json({"ok": False, "chyba": chyba}, 400)
                 return self.json({"ok": True, "test": True, "radek": radek} if test else {"ok": True})

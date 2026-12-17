@@ -10,6 +10,12 @@
 // - ?kalendar= (featura 4) upraví stav/kalendar-tyden.json jen v prohlížeči: stary (soubor ze včerejška, i ranní okno
 //   před souhrnem), chybi (soubor není), prazdny (týden bez akcí), nejhorsi (5 akcí dnes s dlouhými názvy, akce shodná
 //   s připomínkou, vícedenní akce), dnes0 (dnes žádná akce, zítra ano).
+// - ?souteze= (featura 3) nahradí stav/souteze-ukony.json jen v prohlížeči: den (ostrý den 17. 12. ze souteze-dnes.md:
+//   3 karty v Chromu za oba = 6 k odkliknutí, ČRo Dvojka ručně), nejhorsi (den + 2 dlouhé názvy, e-mail pro A i pro V,
+//   termín v poledne), stare (den, ale soubor ze včerejška), prazdne (vše odkliknuto), chybi (soubor není).
+//   Zápis s id „TEST-…“ je jen naoko, jiné id jde na /api/souteze?test=1 (server ověří, nic nezapíše). &zapis=chyba = selhání.
+// - ?vyhry=1 (featura 5) přidá výhry s termínem: dnes (dlouhý název), za 2 dny, Dramox do 30. 4. 2027, prošlá před
+//   3 dny (propadlo?), před 10 dny (zmizí) a uplatněná (v bloku není).
 (() => {
   const P = new URLSearchParams(location.search), STAV = P.get("stav") || "";
   const html = document.documentElement;
@@ -117,6 +123,42 @@
     return d;
   }
 
+  // Featura 3 a 5: Soutěže. Hlášení jen v prohlížeči; server by nahlášené vyřadil stejně (kdo se zúží).
+  const HLASENI = new Map();
+  const nahlaseno = (id, kdo) => { const x = HLASENI.get(`${id}|${kdo}`); return !!x && x !== "vratit"; };
+  function poHlaseni(d) {
+    if (d.souteze_ukony) d.souteze_ukony.ukony = d.souteze_ukony.ukony.map((x) => ({ ...x, kdo: x.kdo.filter((k) => !nahlaseno(x.id, k)) })).filter((x) => x.kdo.length);
+    d.souteze_uplatnene = [...(d.souteze_uplatnene || []), ...[...HLASENI].filter(([k, v]) => v === "uplatneno").map(([k]) => k.split("|")[0])];
+    return d;
+  }
+  function souteze(d, S) {
+    if (S === "chybi") { d.souteze_ukony = null; return d; }
+    const t = ted(d), dnes = iso(t), zitra = iso(posun(t, 1));
+    const u = (id, kdo, typ, nazev, co, doKdy, x = {}) => ({ id: "TEST-" + id, kdo, typ, nazev, co, do: doKdy, ...x });
+    const chrome = "Odpověď je vyplněná, zaškrtni captchu a Odeslat.";
+    let ukony = [u("01", ["V", "A"], "chrome", "Prima Vánoční cesta 18: waterdrop Bestseller Set", chrome, dnes + "T23:59"),
+      u("02", ["V", "A"], "chrome", "Prima Vánoční cesta 17: karta Fashion Arena 10 000 Kč", chrome, dnes + "T23:59"),
+      u("03", ["V", "A"], "chrome", "Life4you: beauty balíček kolagen", "Zaškrtni reCAPTCHA a Odeslat.", dnes + "T23:59"),
+      u("04", ["V", "A"], "odkaz", "ČRo Dvojka Vánoce v kufru (zájezd pro 2)", "Formulář se objeví během pořadu Dva na Dvojce, odpověď do půlnoci.", zitra + "T23:59", { odkaz: "https://dvojka.rozhlas.cz/" })];
+    if (S === "nejhorsi") ukony = [...ukony,
+      u("05", ["A"], "email", "Kultura21 Inkoust: vyhrajte dvě vstupenky na předpremiéru a podepsanou knihu s věnováním autora", "Pošli odpověď e-mailem.", iso(posun(t, 11)) + "T12:00",
+        { komu: "souteze.redakce.kultura21@kultura21-nakladatelstvi.cz", predmet: "Soutěž Inkoust – odpověď", odpoved: "Ondřej Soukup, Vinohradská 1234/56, 120 00 Praha 2" }),
+      u("06", ["V"], "email", "Skandinávský dům: vstupenky na koncert", "Pošli odpověď e-mailem.", dnes + "T12:00", { komu: "soutez@skandinavskydum.cz", predmet: "Soutěž vstupenky", odpoved: "Sibelius" }),
+      u("07", ["V", "A"], "chrome", "Dr. Oetker adventní kalendář okénko 17: opiš kód z obrázku, zaškrtni souhlas se zpracováním a klikni Poslat", "Opiš kód z obrázku a klikni Poslat.", dnes + "T23:59")];
+    if (S === "prazdne") ukony = [];
+    d.souteze_ukony = { cas: (S === "stare" ? iso(posun(t, -1)) : dnes) + "T05:40", ukony };
+    return d;
+  }
+  function vyhry(d) {
+    const t = ted(d), s = d.souteze_stat; if (!s || !Array.isArray(s.vyhry)) return d;
+    const v = (id, nazev, kdo, n, akce) => ({ datum: iso(posun(t, -5)), nazev, hodnota_kc: 500, stav: "", kdo, id: "TEST-" + id, termin: iso(posun(t, n)), akce });
+    for (const x of s.vyhry) if (/Dramox/.test(x.nazev) && !x.termin) Object.assign(x, { id: "TEST-dramox", termin: "2027-04-30", akce: "uplatnit" });
+    s.vyhry.push(v("v1", "2 vstupenky na Vánoční koncert FOK ve Smetanově síni Obecního domu, vyzvednout na pokladně do 19:00", "V", 0, "vyzvednout"),
+      v("v2", "Poukaz do kina Lucerna", "A", 2, "uplatnit"), v("v3", "Voucher Rohlík 300 Kč", "V", -3, "uplatnit"),
+      v("v4", "Stará výhra, propadlá před 10 dny", "V", -10, "uplatnit"), { ...v("v5", "Uplatněná výhra", "A", 5, null), stav: "uplatněno" });
+    return d;
+  }
+
   let zaloha = null;
   window.domovTest = {
     async pripominka(telo) {
@@ -135,10 +177,21 @@
       if (P.get("limity")) d.limity = { pet_hodin_zbyva: 22, pet_hodin_do: "23:00", tyden_zbyva: 89, cas: d.ted };
       if (P.get("pripominky")) d = pripominky(d);
       if (P.get("kalendar")) d = kalendar(d, P.get("kalendar"));
+      if (P.get("souteze")) d = souteze(d, P.get("souteze"));
+      if (P.get("vyhry")) d = vyhry(d);
+      if (P.get("souteze") || P.get("vyhry")) d = poHlaseni(d);
       if (STAV === "offline") { zaloha = { cas: new Date(Date.now() - 40 * 60000).toISOString(), d: UPRAVY.hlaska(kopie(d)) }; throw new Error("offline (test)"); }
       return UPRAVY[STAV] ? UPRAVY[STAV](kopie(d)) : d;
     },
     ulozene: () => zaloha,
+    async soutez(telo) {
+      if (P.get("zapis") === "chyba") throw new Error("test");
+      if (String(telo.id).startsWith("TEST-")) { console.info("test: /api/souteze jen naoko", telo); HLASENI.set(`${telo.id}|${telo.kdo}`, telo.stav); return; }
+      const r = await fetch("/api/souteze?test=1", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(telo) });
+      const o = await r.json().catch(() => ({}));
+      console.info("test: /api/souteze?test=1", r.status, o.ok ? "ověřeno, nic nezapsáno" : o.chyba);
+      if (!r.ok || !o.test) throw new Error(String(r.status));
+    },
     zapis(text, hotovo) {
       console.info("test: zápis jen naoko", { text: text.slice(0, 40), hotovo });
       return new Promise((ok, ne) => setTimeout(() => (P.get("zapis") === "chyba" ? ne(new Error("test")) : ok()), 150));
