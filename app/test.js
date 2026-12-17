@@ -3,6 +3,9 @@
 // - Zápis (odškrtnutí) je jen naoko: nic se neposílá na /api/ukol. ?zapis=chyba nasimuluje selhání.
 // - ?stav= upraví kopii živých dat jen v prohlížeči: hlaska, nejhorsi, prazdny, chyba, hodne, offline, nacitani.
 // - ?pismo=130 zvětší tokeny --vel-* (jako zvětšení textu v telefonu), ?rezim=tmavy|svetly, ?limity=1 přidá ukázku limitů.
+// - ?pripominky=1 zapne odškrtnutí sdílených Připomínek (featura 1) i bez nainstalované rutiny. Zápis jde na
+//   /api/pripominka?test=1: server požadavek celý ověří, ale do fronty nic nezapíše; fronta je jen v prohlížeči.
+//   &fronta=ceka|chyba|chyba-konec|vratit nasimuluje stav fronty u první domácí práce, &export=stary starý export.
 (() => {
   const P = new URLSearchParams(location.search), STAV = P.get("stav") || "";
   const html = document.documentElement;
@@ -68,14 +71,36 @@
     },
   };
 
+  // Featura 1: fronta jen v prohlížeči (server v testu nic nezapíše)
+  const FRONTA = [];
+  function pripominky(d) {
+    d.pripominky_zapis = true;
+    const dp = sez(d, "Domácí práce"), prvni = dp && dp.polozky.find((x) => x.id);
+    const F = P.get("fronta");
+    if (prvni && F) d.pripominky_fronta = [...(d.pripominky_fronta || []), { op: F === "vratit" ? "vratit" : "hotovo", seznam: "Domácí práce", id: prvni.id,
+      text: prvni.text, stav: F.startsWith("chyba") ? "chyba" : "ceka", znovu: F === "chyba" }];
+    d.pripominky_fronta = [...(d.pripominky_fronta || []), ...FRONTA];
+    if (P.get("export") === "stary") d.pripominky_cas = d.ted.slice(0, 11) + "06:30";
+    return d;
+  }
+
   let zaloha = null;
   window.domovTest = {
+    async pripominka(telo) {
+      if (P.get("zapis") === "chyba") throw new Error("test");
+      const r = await fetch("/api/pripominka?test=1", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(telo) });
+      const o = await r.json().catch(() => ({}));
+      console.info("test: /api/pripominka?test=1", r.status, o.ok ? "ověřeno, nic nezapsáno" : o.chyba);
+      if (!r.ok || !o.test) throw new Error(String(r.status));
+      FRONTA.push({ op: telo.op, seznam: telo.seznam, id: telo.id, text: telo.text, stav: "ceka", znovu: false });
+    },
     async ziskej() {
       if (STAV === "nacitani") return new Promise(() => {}); // načítání bez uložených dat: nikdy nedoběhne
       const r = await fetch("/api/prehled", { cache: "no-store" });
       if (!r.ok) throw new Error(String(r.status));
       let d = await r.json();
       if (P.get("limity")) d.limity = { pet_hodin_zbyva: 22, pet_hodin_do: "23:00", tyden_zbyva: 89, cas: d.ted };
+      if (P.get("pripominky")) d = pripominky(d);
       if (STAV === "offline") { zaloha = { cas: new Date(Date.now() - 40 * 60000).toISOString(), d: UPRAVY.hlaska(kopie(d)) }; throw new Error("offline (test)"); }
       return UPRAVY[STAV] ? UPRAVY[STAV](kopie(d)) : d;
     },

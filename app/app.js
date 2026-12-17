@@ -1,5 +1,6 @@
 "use strict";
-// Domov (nový, směr A Karty, Smaragd 1.4). Bez knihoven, data z /api/prehled, jediný zápis je odškrtnutí úkolu (/api/ukol).
+// Domov (nový, směr A Karty, Smaragd 1.4). Bez knihoven, data z /api/prehled. Zápisy: odškrtnutí úkolu Vojty (/api/ukol)
+// a odškrtnutí sdílených Připomínek přes frontu (/api/pripominka, featura 1; zapne se, až běží rutina cz.minie.pripominky).
 // Podle ~/kod/tovarna/zakazky/domov/DETAIL.md. Obrazovky: Přehled · Úkoly · Nákupy · Projekty (lišta / panel),
 // úroveň 2: Soutěže, Majetek, Stav Minie, projekt v rámečku. Cesty k API a /design-system/ absolutní, ostatní relativní.
 // ?test=1 načte test.js: zápis jen naoko (mock), stavy přes ?stav=, ?pismo=130, ?rezim=tmavy, ?rozpocet=679.
@@ -29,6 +30,7 @@ let offline = false;   // poslední načtení se nepovedlo
 let nacitani = true;   // ještě nemáme žádná data
 let casDat = null;     // kdy se data naposledy načetla
 let predchozi = "prehled", aktualni = null, hledano = "";
+const MISTNI = new Map(); // odškrtnutí Připomínek odeslaná z tohoto zařízení, dokud je nepotvrdí /api/prehled (id → {op, stav, t})
 
 // ---------- Data → model ----------
 const POCASI = { "drizzle": "mrholení", "rain": "déšť", "light rain": "slabý déšť", "heavy rain": "silný déšť", "showers": "přeháňky",
@@ -58,6 +60,15 @@ function priprav(d) {
   }
 
   const datum = (s) => { const c = String(s).replace(/\s/g, "").split(".").filter(Boolean).map(Number); return den0(c[2], c[1], c[0]); };
+  // Featura 1: zápis do Připomínek jen s nainstalovanou rutinou. Stav položky = poslední operace z fronty (server), pak z tohoto zařízení.
+  m.zapis = d.pripominky_zapis === true;
+  const st = new Map();
+  if (m.zapis) {
+    for (const x of Array.isArray(d.pripominky_fronta) ? d.pripominky_fronta : []) if (x && x.id) st.set(String(x.id), x);
+    for (const [id, x] of MISTNI) st.set(id, x);
+  }
+  m.cekaZapis = [...st.values()].filter((x) => x.stav === "ceka").length;
+  m.pol = new Map(); m.chybyZapisu = [];
   function roztrid(nazvy) {
     const out = { proslo: [], dnes: [], tyden: [], pozdeji: [], opravit: [], bez: [] };
     for (const s of d.pripominky) {
@@ -65,6 +76,13 @@ function priprav(d) {
       for (const x of s.polozky || []) {
         const cast = cisty(x.text).split(" › ");
         const pol = { text: cast[cast.length - 1], nad: cast.length > 1 ? cast[0] : "", termin: null };
+        if (m.zapis && x.id) {
+          const z = st.get(String(x.id));
+          if (z && z.op === "hotovo" && z.stav !== "chyba") continue; // odškrtnuté zmizí hned, ještě před novým exportem
+          Object.assign(pol, { id: String(x.id), seznam: s.nazev, plny: cisty(x.text) || "položka", zapisuji: !!(z && z.op === "vratit" && z.stav === "ceka") });
+          if (z && z.op === "hotovo" && z.stav === "chyba") m.chybyZapisu.push({ ...pol, znovu: z.znovu === true });
+          m.pol.set(pol.id, pol);
+        }
         if (s.nazev === "Opravit") { out.opravit.push(pol); continue; }
         if (!x.termin) { out.bez.push(pol); continue; }
         const t = datum(x.termin); pol.termin = t;
@@ -88,7 +106,7 @@ function priprav(d) {
       t = t.replace(/^A\+V:\s*/, "").replace(/^A:\s*/, "Anička: ").replace(/^V:\s*/, "Vojta: ").trim();
       if (!t) continue;
       const shoda = doma.dnes.find((x) => x.text === t);
-      if (shoda) shoda.cas = c; else doma.dnes.push({ text: t, cas: c, termin: ted, nad: "" });
+      if (shoda) shoda.cas = c; else doma.dnes.push({ text: t, cas: c, termin: ted, nad: "", kalendar: true });
     }
     doma.dnes.sort((a, b) => (a.cas || "").padStart(5, "0").localeCompare((b.cas || "").padStart(5, "0")));
     m.doma = doma; m.pocetDoma = Object.values(doma).reduce((s, v) => s + v.length, 0);
@@ -281,16 +299,45 @@ function skupina(nazev, klic0, radky, sbalit = false) {
   if (sbalit) return `<section id="${klic}"><div class="karta"><details data-klic="${klic}"><summary>${esc(nazev)} (${pocet})</summary>${obsah}</details></div></section>`;
   return `<section id="${klic}"><h3 class="oddil" data-nazev="${esc(nazev)}">${esc(nazev)} (${pocet})</h3><div class="karta">${obsah}</div></section>`;
 }
-const skCteni = (pol, nazev, klic, prosle = false, sbalit = false) => skupina(nazev, klic, pol.map((p) => radekCteni(p, prosle)), sbalit);
+const skCteni = (pol, nazev, klic, prosle = false, sbalit = false) => skupina(nazev, klic, pol.map((p) => (M.zapis ? radekPripominka(p, prosle) : radekCteni(p, prosle))), sbalit);
+
+// ---------- Featura 1: řádek sdílené Připomínky k odškrtnutí (Smaragd .ukol s .na-dva-radky) ----------
+// Bez id (položka z kalendáře, starší export) je zaškrtávátko vypnuté, aby v jednom seznamu byl jeden typ řádku.
+function radekPripominka(p, prosle) {
+  const nazev = (p.nad ? `${p.nad} › ` : "") + p.text;
+  const kdy = [p.cas || "", p.termin ? datumCz(p.termin) : ""].filter(Boolean).join(" ");
+  const stitek = p.zapisuji ? ' <span class="stitek"><span class="tecka"></span>zapisuji</span>' : prosle ? ' <span class="stitek pozor">po termínu</span>' : "";
+  const al = [nazev, prosle ? "po termínu" : "", kdy, p.zapisuji ? "zapisuji" : "", p.id ? "" : p.kalendar ? "z kalendáře" : "jen ke čtení"].filter(Boolean).join(", ");
+  const vyp = !p.id ? ` disabled data-vypnuto="${p.kalendar ? "kalendar" : "bez-id"}"` : offline ? ' disabled data-vypnuto="offline"' : "";
+  return `<label class="ukol"><input type="checkbox"${p.id ? ` data-pripominka="${esc(p.id)}"` : ""}${vyp} aria-label="${esc(al)}">`
+    + `<span class="na-dva-radky">${esc(nazev)}${kdy ? `<span class="slabe"> · ${esc(kdy)}</span>` : ""}${stitek}</span></label>`;
+}
+// Popisek pod nadpisem (FEATURY 1.3): čas exportu, čekající změny, nebo varování, že se export neobnovuje (starší než 1 h).
+function popisekPripominek(zacatek = "Ze sdílených Připomínek") {
+  const z = zacatek ? `${zacatek} · ` : "";
+  if (M.cekaZapis) return `${z}${mnozne(M.cekaZapis, "změna se zapisuje", "změny se zapisují", "změn se zapisuje")}`;
+  const c = D.pripominky_cas || "", cas = casZ(c);
+  const t = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(c), n = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(D.ted || "");
+  const stari = t && n ? (new Date(+n[1], n[2] - 1, +n[3], +n[4], +n[5]) - new Date(+t[1], t[2] - 1, +t[3], +t[4], +t[5])) / 6e4 : 0;
+  if (stari > 60) return `${zacatek} <span class="stitek pozor">stav z ${cas} · Připomínky se neobnovují</span>`;
+  return `${zacatek}${cas ? `${zacatek ? " · " : ""}stav z ${cas}` : ""}`;
+}
+function hlaskyZapisu(seznamy) {
+  return M.chybyZapisu.filter((p) => seznamy.includes(p.seznam)).map((p) => `<div class="hlaska pozor" role="status">${ik("pozor")}<span>${esc(p.text)} se nepodařilo odškrtnout v Připomínkách. `
+    + (p.znovu ? "Zkusím to znovu za 15 minut, nebo to odškrtni v Připomínkách." : "Odškrtni to prosím v Připomínkách.") + "</span></div>").join("");
+}
 
 function panelDoma() {
   const h2 = '<h2 data-panel-nadpis>Doma <span class="osoba oba">oba</span></h2>';
   if (nacitani) return h2 + kostraKarta("Po termínu", "dnes", 2) + kostraKarta("Tento týden", "kalendar", 3);
   if (M.chyby.has("pripominky")) return h2 + karta_chyba("chyba", "Doma", "Připomínky se nenačetly. Úkoly pro Vojtu jsou v pořádku");
   const dm = M.doma;
+  if (!M.pocetDoma && M.zapis) return h2 + `<p class="slabe">${popisekPripominek()}</p>` + hlaskyZapisu(["Domácí práce", "Opravit"]) + obrazovkaStav("hotovo", "Doma nic nečeká.", "Užij si to.", { akce: "", sloupec: false });
   if (!M.pocetDoma) return h2 + obrazovkaStav("hotovo", "Doma je hotovo.", "Nové věci přibudou z Připomínek každé ráno v 7:00.", { akce: "", sloupec: false });
   const c = casZ(String(D.export_cas || "").replace(" ", "T"));
-  return h2 + `<p class="slabe">Z Připomínek, jen ke čtení · odškrtni v Připomínkách${c ? ` · stav z ${c}` : ""}</p>`
+  const pod = M.zapis ? `<p class="slabe">${popisekPripominek()}</p>` + hlaskyZapisu(["Domácí práce", "Opravit"])
+    : `<p class="slabe">Z Připomínek, jen ke čtení · odškrtni v Připomínkách${c ? ` · stav z ${c}` : ""}</p>`;
+  return h2 + pod
     + skCteni(dm.proslo, "Po termínu", "ukoly-proslo", true) + skCteni(dm.dnes, "Dnes", "ukoly-dnes")
     + skCteni(dm.tyden, "Tento týden", "ukoly-tyden") + skCteni(dm.opravit, "Opravit", "ukoly-opravit")
     + skCteni(dm.pozdeji, "Později", "ukoly-pozdeji", false, true);
@@ -340,11 +387,13 @@ function obrazovkaNakupy() {
   else if (!M.pocetNakupy) { pod = "z Připomínek"; telo = obrazovkaStav("nakupy", "Nic nechybí.", "Co dopíšeš do seznamu Nákupy v Připomínkách, objeví se tu ráno.", { akce: "" }); }
   else {
     const n = M.nakupy, c = casZ(String(D.export_cas || "").replace(" ", "T"));
-    pod = `${mnozne(M.pocetNakupy, "položka", "položky", "položek")} · jen ke čtení${c ? ` · stav z ${c}` : ""}`;
+    pod = M.zapis ? `${mnozne(M.pocetNakupy, "položka", "položky", "položek")} ${popisekPripominek("").replace(/^(?! )/, "· ")}`
+      : `${mnozne(M.pocetNakupy, "položka", "položky", "položek")} · jen ke čtení${c ? ` · stav z ${c}` : ""}`;
     const hledat = M.pocetNakupy >= 50 ? '<label class="pole"><span>Hledat v nákupech</span><input type="search" placeholder="např. kapesníky" data-hledat autocomplete="off"></label>' : "";
     const vse = n.bez.map((p) => p.text).join(" ").toLowerCase();
     const poz = ["dj", "prstýnky", "obřad"].some((k) => vse.includes(k)) ? '<p class="slabe">V seznamu jsou zatím i svatba a úkoly. Rozdělení v Připomínkách čeká na vaše OK.</p>' : "";
-    telo = (poz || hledat ? vlevo(`<div class="vlevo">${poz}${hledat}</div>`) : "") + '<div class="mrizka" data-skupiny>'
+    const chz = M.zapis ? hlaskyZapisu(["Nákupy"]) : "";
+    telo = (poz || hledat || chz ? vlevo(`<div class="vlevo">${chz}${poz}${hledat}</div>`) : "") + '<div class="mrizka" data-skupiny>'
       + skCteni(n.proslo, "Po termínu", "nakupy-proslo", true) + skCteni(n.termin, "S termínem", "nakupy-termin") + skCteni(n.bez, "Bez termínu", "nakupy-bez")
       + '</div><div class="mrizka" data-nic hidden><div class="karta vlevo"><div class="prazdne" role="status"><b>Nic takového v seznamu není.</b>Zkus jiné slovo.</div></div></div>';
   }
@@ -353,11 +402,11 @@ function obrazovkaNakupy() {
 function filtruj() {
   const o = $('[data-obrazovka="nakupy"]'), pole = $("[data-hledat]", o); if (!pole) return;
   const q = (hledano = pole.value).trim().toLowerCase(); let n = 0;
-  $$("[data-skupiny] .radek", o).forEach((r) => { const v = !q || r.textContent.toLowerCase().includes(q); r.hidden = !v; n += v; });
+  $$("[data-skupiny] .radek, [data-skupiny] .ukol", o).forEach((r) => { const v = !q || r.textContent.toLowerCase().includes(q); r.hidden = !v; n += v; });
   $$("[data-skupiny] section", o).forEach((s) => {
-    const k = $$(".radek", s).filter((r) => !r.hidden).length, h3 = $("h3[data-nazev]", s);
+    const k = $$(".radek, .ukol", s).filter((r) => !r.hidden).length, h3 = $("h3[data-nazev]", s);
     s.hidden = !!q && !k;
-    if (h3) h3.textContent = `${h3.dataset.nazev} (${q ? k : $$(".radek", s).length})`;
+    if (h3) h3.textContent = `${h3.dataset.nazev} (${q ? k : $$(".radek, .ukol", s).length})`;
   });
   $$("[data-skupiny] details", o).forEach((x) => {
     if (q) x.open = true;
@@ -608,9 +657,51 @@ document.addEventListener("change", async (ev) => {
   inp.disabled = false;
 });
 
+// ---------- Zápis: odškrtnutí sdílené Připomínky (featura 1) ----------
+// Server jen přidá řádek do fronty, do Připomínek ho zapíše rutina na Macu (do 1 min, jinak do 15 min).
+async function zapisPripominky(op, p) {
+  const telo = { op, seznam: p.seznam, id: p.id, text: String(p.plny).slice(0, 200) };
+  if (TEST && window.domovTest && window.domovTest.pripominka) return window.domovTest.pripominka(telo);
+  const r = await fetch("/api/pripominka", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(telo) });
+  if (!r.ok) throw new Error(String(r.status));
+}
+async function vratitPripominku(p) {
+  try {
+    await zapisPripominky("vratit", p);
+    MISTNI.set(p.id, { op: "vratit", stav: "ceka", t: Date.now() });
+    vykresli(); toast("Vráceno · zapíšu do Připomínek."); nacti();
+  } catch (e) { toast("Nepodařilo se vrátit, zkus to znovu.", "chyba"); }
+}
+document.addEventListener("change", async (ev) => {
+  const inp = ev.target.closest && ev.target.closest("input[data-pripominka]");
+  if (!inp || !M || !M.pol) return;
+  const p = M.pol.get(inp.dataset.pripominka);
+  if (!p) return;
+  if (offline) { inp.checked = false; toast("Jsi offline. Odškrtnout jde, až bude Domov spojený s Macem.", "offline"); return; }
+  const r = inp.closest(".ukol");
+  inp.disabled = true; r.classList.add("hotovo"); // hned přeškrtnout, pak zmizí ze skupiny
+  try {
+    await zapisPripominky("hotovo", p);
+    MISTNI.set(p.id, { op: "hotovo", stav: "ceka", t: Date.now() });
+    toast("Odškrtnuto · zapíšu do Připomínek.", "hotovo", { text: "Vrátit", fn: () => vratitPripominku(p) });
+    setTimeout(() => { vykresli(); nacti(); }, 400);
+  } catch (e) {
+    inp.checked = false; inp.disabled = false; r.classList.remove("hotovo");
+    toast("Nepodařilo se uložit, zkus to znovu.", "chyba");
+  }
+});
+
 // ---------- Klepnutí ----------
 document.addEventListener("click", (ev) => {
   const t = ev.target;
+  // Vypnuté zaškrtávátko Připomínek (offline, položka z kalendáře, starší export): klepnutí na řádek řekne proč
+  const vyp = t.closest(".ukol") && $("input[data-vypnuto]:disabled", t.closest(".ukol"));
+  if (vyp) {
+    if (offline && vyp.dataset.vypnuto === "offline") toast("Jsi offline. Odškrtnout jde, až bude Domov spojený s Macem.", "offline");
+    else if (vyp.dataset.vypnuto === "kalendar") toast("Tohle je z kalendáře, v Domově se neodškrtává.", "info");
+    else if (vyp.dataset.vypnuto === "bez-id") toast("Tohle odškrtni v Připomínkách, Domov to zatím nezná.", "info");
+    return;
+  }
   const b = t.closest("[data-volba]"); if (b) volba(b.dataset.volba, true);
   if (t.closest("[data-obnovit]")) { nacti(true); return; }
   const l = t.closest("[data-list]");
@@ -635,8 +726,9 @@ function ulozene() {
 }
 let klicDat = "";
 async function nacti(rucne = false) {
-  if (nacti.bezi) return;
+  if (nacti.bezi) { nacti.znovu = true; return; } // zápis během načítání: po něm načíst ještě jednou
   nacti.bezi = true;
+  const zacatek = Date.now();
   const ob = $("#obnovit"); if (ob) ob.classList.add("nacita");
   const byl = offline;
   try {
@@ -644,6 +736,7 @@ async function nacti(rucne = false) {
     if (TEST && window.domovTest) d = await window.domovTest.ziskej();
     else { const r = await fetch("/api/prehled", { cache: "no-store" }); if (!r.ok) throw new Error(String(r.status)); d = await r.json(); }
     offline = false; nacitani = false; casDat = new Date();
+    for (const [id, x] of MISTNI) if (x.t < zacatek) MISTNI.delete(id); // od teď stav nese fronta na serveru
     if (!TEST) try { localStorage.setItem("domov-data", JSON.stringify({ cas: casDat.toISOString(), d })); } catch (e) { /* plné úložiště */ }
     const klic = JSON.stringify(d, (k, v) => (k === "ted" ? undefined : v));
     if (rucne || byl || klic !== klicDat || !D) { D = d; klicDat = klic; vykresli(); } else D.ted = d.ted;
@@ -657,6 +750,7 @@ async function nacti(rucne = false) {
   }
   const ob2 = $("#obnovit"); if (ob2) ob2.classList.remove("nacita");
   nacti.bezi = false;
+  if (nacti.znovu) { nacti.znovu = false; nacti(); }
 }
 
 // ---------- Start ----------
@@ -664,6 +758,8 @@ addEventListener("hashchange", () => ukaz(true));
 matchMedia("(min-width: 600px)").addEventListener("change", () => ukaz(false));
 addEventListener("resize", () => { clearTimeout(ustup.r); ustup.r = setTimeout(ustup, 100); });
 addEventListener("online", () => { if (offline) nacti(); });
+// Otevřená appka se obnovuje sama: s čekajícím zápisem do Připomínek každých 30 s (štítek „zapisuji“ zmizí), jinak po 5 min.
+setInterval(() => { if (!document.hidden && D && !TEST && (M && M.cekaZapis || !casDat || Date.now() - casDat > 5 * 6e4)) nacti(); }, 30000);
 // Appka se vždy otevírá na Přehledu: při spuštění i po návratu, když byla aspoň 10 minut na pozadí.
 let skrytaOd = 0;
 document.addEventListener("visibilitychange", () => {

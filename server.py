@@ -1,8 +1,10 @@
 #!/usr/bin/python3 -I
 """Domov: rodinná appka Minie. Server jen ze standardní knihovny Pythonu.
 
-Skoro jen čte. Data bere z ~/minie (stav/, data/, projekty/). Zapisuje jen dvě věci:
-odškrtnutí úkolu v data/ukoly-vojta.md (POST /api/ukol) a knižní nákupy v data/knihy.json (POST /api/knihy).
+Skoro jen čte. Data bere z ~/minie (stav/, data/, projekty/). Zapisuje jen tři věci:
+odškrtnutí úkolu v data/ukoly-vojta.md (POST /api/ukol), knižní nákupy v data/knihy.json (POST /api/knihy)
+a frontu odškrtnutí sdílených Připomínek data/pripominky-fronta.jsonl (POST /api/pripominka, do Připomínek
+ji zapisuje až rutina cz.minie.pripominky, featura 1 Továrny).
 Přehled úloh a rutin čte stav/ulohy.json, plisty cz.minie.*, logy rutin (jen čas a kód konce)
 a `launchctl list`; trezor jen pingne na /api/version.
 Servíruje jen soubory z povoleného seznamu (appka, vybrané projekty, design systém), nic z trezoru, rodiny ani logů.
@@ -82,7 +84,114 @@ def pripominky():
                 "termin": m.group(1) if m else None,
                 "proslo": t.endswith("PROŠLÉ"),
             })
+    # Featura 1: identifikátor položky (ZCKIDENTIFIER) z stav/pripominky.json, jen u seznamů, kam smí appka zapsat.
+    ids = {}
+    for p in pripominky_export():
+        if p.get("id") and p.get("seznam") in POVOLENE_SEZNAMY:
+            ids.setdefault((p.get("seznam"), str(p.get("nazev") or "").strip(), p.get("termin")), []).append(p["id"])
+    for s in seznamy:
+        for x in s["polozky"]:
+            k = ids.get((s["nazev"], x["text"], x["termin"]))
+            if k:
+                x["id"] = k.pop(0)
     return seznamy
+
+
+# ---------- Připomínky: odškrtnutí z Domova (featura 1, FEATURY.md Továrny) ----------
+# Server jen přidá řádek do fronty data/pripominky-fronta.jsonl. Do Připomínek ho zapíše rutina
+# cz.minie.pripominky (skripty/pripominky_zapis.py, AppleScript s textem jen v argv) a pak obnoví
+# stav/pripominky.txt a stav/pripominky.json. Výsledky a chyby rutiny jsou v stav/pripominky-zapis.json.
+POVOLENE_SEZNAMY = {"Domácí práce", "Opravit", "Nákupy"}
+FRONTA = "data/pripominky-fronta.jsonl"
+FRONTA_MAX = 200  # víc čekajících řádků = rutina neběží, další zápis se odmítne
+ID_PRIPOMINKY = re.compile(r"^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$")
+RUTINA_PRIPOMINKY = os.path.expanduser("~/Library/LaunchAgents/cz.minie.pripominky.plist")
+
+
+def _json_soubor(rel, max_bytes=2_000_000):
+    t = cti(rel, max_bytes)
+    try:
+        d = json.loads(t) if t else {}
+    except ValueError:
+        d = {}
+    return d if isinstance(d, dict) else {}
+
+
+def pripominky_export():
+    """stav/pripominky.json (skripty/pripominky.py --json): [{id, seznam, nazev, titulek, rodic, termin, proslo}]."""
+    pol = _json_soubor("stav/pripominky.json").get("polozky")
+    return [p for p in pol if isinstance(p, dict)] if isinstance(pol, list) else []
+
+
+def _fronta_radky():
+    out = []
+    for r in (cti(FRONTA, 1_000_000) or "").splitlines():
+        try:
+            x = json.loads(r)
+        except ValueError:
+            continue
+        if isinstance(x, dict):
+            out.append(x)
+    return out
+
+
+def pripominky_fronta():
+    """Čekající a chybné operace pro appku. Pořadí: konečné chyby, právě zapisované, fronta (poslední vyhrává)."""
+    z = _json_soubor("stav/pripominky-zapis.json", 500_000)
+    platne = {p.get("id") for p in pripominky_export()}
+    pole = ("op", "seznam", "id", "text", "cas")
+    out = []
+    for x in z.get("chyby") or []:
+        if isinstance(x, dict) and x.get("id") in platne:  # položka, která už v Připomínkách není, chybu neukazuje
+            out.append(dict({k: x.get(k) for k in pole}, stav="chyba", znovu=False))
+    for x in z.get("probiha") or []:
+        if isinstance(x, dict):
+            out.append(dict({k: x.get(k) for k in pole}, stav="ceka"))
+    for x in _fronta_radky():
+        # chyba ve frontě = rutina to zkusí znovu (nejvýš 3×, bez povolení až 24 h)
+        out.append(dict({k: x.get(k) for k in pole}, stav="chyba" if x.get("chyba") else "ceka", znovu=bool(x.get("chyba"))))
+    return out
+
+
+def pripominky_zapis_zapnuty():
+    """Odškrtávání v appce se zapne samo, až schvalovač nainstaluje rutinu a ta ověří, že AppleScript id = ZCKIDENTIFIER."""
+    return os.path.isfile(RUTINA_PRIPOMINKY) and bool(re.match(r"^\S+ ano:", cti("stav/pripominky-overeni.txt", 2000) or ""))
+
+
+def pripominka_do_fronty(d, test=False):
+    """Ověří požadavek z appky a přidá řádek do fronty. Vrací (řádek, None), nebo (None, chyba).
+    test=True vše ověří, ale nic nezapíše."""
+    if not isinstance(d, dict):
+        return None, "neplatný požadavek"
+    op, seznam, ident, text = d.get("op"), d.get("seznam"), d.get("id"), d.get("text")
+    if op not in ("hotovo", "vratit"):
+        return None, "neznámá operace"
+    if seznam not in POVOLENE_SEZNAMY:
+        return None, "do tohoto seznamu Domov nezapisuje"
+    if not isinstance(ident, str) or not ID_PRIPOMINKY.match(ident):
+        return None, "neplatné id"
+    if not isinstance(text, str) or not text.strip() or len(text) > 200 or re.search(r"[\r\n\u2028\u2029]", text):
+        return None, "neplatný text"
+    znamy = [p for p in pripominky_export() if p.get("id") == ident and p.get("seznam") == seznam]
+    if not znamy and op == "vratit":  # Vrátit smí i položku, kterou rutina mezitím odškrtla a export ji už nemá
+        z = _json_soubor("stav/pripominky-zapis.json", 500_000)
+        znamy = [x for x in _fronta_radky() + list(z.get("probiha") or []) + list(z.get("posledni") or [])
+                 if isinstance(x, dict) and x.get("id") == ident and x.get("seznam") == seznam]
+    if not znamy:
+        return None, "položka v Připomínkách není"
+    radek = {"op": op, "seznam": seznam, "id": ident, "text": text.strip(),
+             "titulek": str(znamy[-1].get("titulek") or "")[:300], "termin": znamy[-1].get("termin"),
+             "cas": datetime.datetime.now().isoformat(timespec="seconds")}
+    if test:
+        return radek, None
+    p = os.path.join(MINIE, FRONTA)
+    with ZAMEK, open(p + ".lock", "w") as zamek:
+        fcntl.flock(zamek, fcntl.LOCK_EX)
+        if len(_fronta_radky()) >= FRONTA_MAX:
+            return None, "fronta je plná, rutina asi neběží"
+        with open(p, "a", encoding="utf-8") as f:
+            f.write(json.dumps(radek, ensure_ascii=False) + "\n")
+    return radek, None
 
 
 def tv():
@@ -363,6 +472,7 @@ RUTINY_NAZVY = {
     "domov": "Appka Domov", "kanal": "Brána iMessage", "schvalovac": "Schvalovač rutin",
     "strazce": "Strážce (hlídá aplikace)", "souhrn": "Ranní souhrn (skript)", "ceny": "Pondělní ceny",
     "test-exportu": "Test exportu po startu", "homeassistant": "Home Assistant", "souteze": "Soutěže (skript)", "diagnostika": "Diagnostika",
+    "pripominky": "Připomínky z Domova",
 }
 
 
@@ -552,6 +662,11 @@ def prehled():
         "projekty": [{"slozka": k, "nazev": v, "pocet": pocet_projektu(k)} for k, v in PROJEKTY.items()
                      if os.path.isfile(os.path.join(koren_projektu(k), "index.html"))],
         "limity": limity(),  # nepovinné (nový Domov A); None = řádek limitů se skryje
+        # Featura 1 (nepovinné): čas exportu Připomínek, fronta zápisu a jestli appka smí odškrtávat.
+        # Bez nainstalované rutiny a bez úspěšného ověření id (rutina při 1. běhu) appka ukazuje Připomínky jen ke čtení jako dřív.
+        "pripominky_cas": zmeneno("stav/pripominky.txt"),
+        "pripominky_fronta": pripominky_fronta(),
+        "pripominky_zapis": pripominky_zapis_zapnuty(),
     }
 
 
@@ -650,7 +765,7 @@ class Obsluha(http.server.SimpleHTTPRequestHandler):
 
     def do_POST(self):
         cesta = urllib.parse.urlsplit(self.path).path
-        if cesta not in ("/api/ukol", "/api/knihy"):
+        if cesta not in ("/api/ukol", "/api/knihy", "/api/pripominka"):
             return self.send_error(405)
         # Jen z vlastní stránky: JSON a Origin (pokud je) ze stejného hostitele.
         origin = self.headers.get("Origin")
@@ -664,6 +779,12 @@ class Obsluha(http.server.SimpleHTTPRequestHandler):
             if cesta == "/api/knihy":
                 ok = knihy_zapis(str(d["path"]), str(d["op"]), d["data"])
                 return self.json({"ok": ok}, 200 if ok else 400)
+            if cesta == "/api/pripominka":
+                test = "test=1" in urllib.parse.urlsplit(self.path).query.split("&")
+                radek, chyba = pripominka_do_fronty(d, test)
+                if chyba:
+                    return self.json({"ok": False, "chyba": chyba}, 400)
+                return self.json({"ok": True, "test": True, "radek": radek} if test else {"ok": True})
             text, hotovo = str(d["text"]), bool(d["hotovo"])
         except (ValueError, KeyError, TypeError):
             return self.send_error(400)
