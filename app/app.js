@@ -78,6 +78,7 @@ function kalendarTyden(d, ted) {
 }
 // Akce shodná s připomínkou stejného dne se ukáže jen jednou, jako připomínka (připomínka dostane čas akce)
 function kalendarBezZdvojeni(kal, pripominky) {
+  if (!kal.cerstvy) kal.dny = []; // soubor ze včerejška: akce se nepočítají, ukáže se jen „stav ze včerejška“
   for (const x of kal.dny) {
     x.akce = x.akce.filter((a) => {
       const shoda = pripominky.find((p) => p.termin && +p.termin === +x.den && srovnej(p.text) === srovnej(a.text));
@@ -102,6 +103,7 @@ function popisekKalendare(kal) {
 }
 function skupinaKalendar() {
   const kal = M.kal;
+  if (kal && !kal.cerstvy) return `<section id="ukoly-kalendar"><h3 class="oddil">V kalendáři</h3><p class="slabe">${popisekKalendare(kal)}</p></section>`;
   if (!kal || !kal.pocet) return ""; // prázdný týden nebo bez souboru: skupina se neukazuje
   const radek = (a) => `<div class="radek"><span class="na-radek">${osobaZnak(a.kdo)}${esc(a.text)}</span><span class="vpravo">${a.cas ? esc(a.cas) : "celý den"}</span></div>`;
   const nadpis = (x) => x.r === 0 ? "Dnes" : x.r === 1 ? `Zítra · ${DNY[x.den.getDay()]} ${x.den.getDate()}. ${x.den.getMonth() + 1}.`
@@ -171,19 +173,10 @@ function priprav(d) {
     if (!Array.isArray(d.pripominky)) throw new Error("pripominky");
     const doma = roztrid(["Domácí práce", "Opravit"]);
     doma.pozdeji.push(...doma.bez); delete doma.bez;
-    // Kalendář: položka shodná s připomínkou se ukáže jednou, s časem z kalendáře.
-    // Featura 4: s dnešním kalendar_tyden se Apple export do Dnes nebere (akce jsou v m.kal), jinak bez kopií připomínek.
+    // Kalendář: akce jen ze STALKING 1.0 (kalendar_tyden, Google konektor). Export z Kalendáře na Macu (pole kalendar,
+    // stav/kalendar-dnes.txt) se se STALKING nesynchronizuje a obsahoval i včerejší akce (17. 12.), proto se k akcím
+    // nepoužívá; pole v /api/prehled zůstává kvůli kompatibilitě. Týdenní soubor, který není z dneška, akce nedá.
     m.kal = kalendarTyden(d, ted);
-    for (const k of m.kal && m.kal.cerstvy ? [] : d.kalendar || []) {
-      if (/\[Scheduled Reminders\]\s*$/i.test(String(k))) continue;
-      let t = cisty(k).replace(/\s*\[[^\]]*\]$/, ""), c = "";
-      const r = /^(\d{1,2}:\d\d)\s+(.*)$/.exec(t), cd = /^celý den\s+(.*)$/i.exec(t);
-      if (r) { c = r[1]; t = r[2]; } else if (cd) t = cd[1];
-      t = t.replace(/^A\+V:\s*/, "").replace(/^A:\s*/, "Anička: ").replace(/^V:\s*/, "Vojta: ").trim();
-      if (!t) continue;
-      const shoda = doma.dnes.find((x) => x.text === t);
-      if (shoda) shoda.cas = c; else doma.dnes.push({ text: t, cas: c, termin: ted, nad: "", kalendar: true });
-    }
     doma.dnes.sort((a, b) => (a.cas || "").padStart(5, "0").localeCompare((b.cas || "").padStart(5, "0")));
     if (m.kal) kalendarBezZdvojeni(m.kal, [...doma.proslo, ...doma.dnes, ...doma.tyden, ...doma.pozdeji]);
     m.doma = doma; m.pocetDoma = Object.values(doma).reduce((s, v) => s + v.length, 0);

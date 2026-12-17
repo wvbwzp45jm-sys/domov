@@ -7,7 +7,7 @@
 //   /api/pripominka?test=1: server požadavek celý ověří, ale do fronty nic nezapíše; fronta je jen v prohlížeči.
 //   &fronta=ceka|chyba|chyba-konec|vratit nasimuluje stav fronty u první domácí práce, &export=stary starý export,
 //   &opakovane=ok odemkne opakované připomínky jen v prohlížeči (server je bez stav/pripominky-opakovane-ok dál odmítne).
-// - ?kalendar= (featura 4) upraví stav/kalendar-tyden.json jen v prohlížeči: stary (soubor ze včerejška, i ranní okno
+// - ?kalendar= (featura 4) upraví stav/kalendar-tyden.json jen v prohlížeči: stary (soubor ze včerejška: akce se nepočítají, i ranní okno
 //   před souhrnem), chybi (soubor není), prazdny (týden bez akcí), nejhorsi (5 akcí dnes s dlouhými názvy, akce shodná
 //   s připomínkou, vícedenní akce), dnes0 (dnes žádná akce, zítra ano).
 // - ?souteze= (featura 3) nahradí stav/souteze-ukony.json jen v prohlížeči: den (ostrý den 17. 12. ze souteze-dnes.md:
