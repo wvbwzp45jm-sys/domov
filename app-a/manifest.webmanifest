@@ -1,0 +1,15 @@
+{
+  "id": "/",
+  "name": "Domov",
+  "short_name": "Domov",
+  "lang": "cs",
+  "start_url": "/#prehled",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#EEF1F3",
+  "theme_color": "#EEF1F3",
+  "icons": [
+    { "src": "/design-system/znak/png/ikona-domov-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "/design-system/znak/png/ikona-domov-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

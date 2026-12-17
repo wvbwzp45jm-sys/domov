@@ -1,0 +1,88 @@
+"use strict";
+// Domov: testovací režim (?test=1). Načte se jen s ?test=1, v ostrém provozu nic nedělá.
+// - Zápis (odškrtnutí) je jen naoko: nic se neposílá na /api/ukol. ?zapis=chyba nasimuluje selhání.
+// - ?stav= upraví kopii živých dat jen v prohlížeči: hlaska, nejhorsi, prazdny, chyba, hodne, offline, nacitani.
+// - ?pismo=130 zvětší tokeny --vel-* (jako zvětšení textu v telefonu), ?rezim=tmavy|svetly, ?limity=1 přidá ukázku limitů.
+(() => {
+  const P = new URLSearchParams(location.search), STAV = P.get("stav") || "";
+  const html = document.documentElement;
+  if (P.get("rezim")) html.dataset.rezim = P.get("rezim");
+  if (P.get("pismo")) {
+    const k = +P.get("pismo") / 100, cs = getComputedStyle(html);
+    for (const v of ["xs", "s", "ms", "m", "karta", "l", "cislo", "xl", "xxl"]) {
+      const x = parseFloat(cs.getPropertyValue(`--vel-${v}`)); if (x) html.style.setProperty(`--vel-${v}`, x * k + "px");
+    }
+  }
+  const HLASKA = "Rohlík mě odhlásil. Přihlas se v appce Rohlíku na Macu, ať připravím páteční košík.";
+  const kopie = (d) => JSON.parse(JSON.stringify(d));
+  const datum = (t) => `${t.getDate()}. ${t.getMonth() + 1}. ${t.getFullYear()}`;
+  const ted = (d) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d.ted); return new Date(+m[1], +m[2] - 1, +m[3]); };
+  const sez = (d, n) => (d.pripominky || []).find((s) => s.nazev === n);
+
+  const UPRAVY = {
+    hlaska(d) { d.upozorneni = [HLASKA]; return d; },
+    nejhorsi(d) { // 2 dnešní věci, 2 prošlé, dlouhá hláška
+      const t = ted(d), dp = sez(d, "Domácí práce");
+      if (dp) {
+        const bez = dp.polozky.filter((x) => !x.termin);
+        if (bez[0]) bez[0].termin = datum(t);
+        if (!dp.polozky.some((x) => x.proslo)) { const y = new Date(t); y.setDate(y.getDate() - 2); (bez[1] || dp.polozky[0]).termin = datum(y); (bez[1] || dp.polozky[0]).proslo = true; }
+        if (bez[2]) { const y = new Date(t); y.setDate(y.getDate() - 1); bez[2].termin = datum(y); bez[2].proslo = true; }
+      }
+      d.kalendar = [...(d.kalendar || []), "19:00 Leštidlo a sůl do myčky"];
+      d.upozorneni = [HLASKA + " Bez přihlášení košík na sobotu nebude a nákup v pátek musíte objednat ručně."];
+      return d;
+    },
+    prazdny(d) {
+      for (const s of d.pripominky || []) s.polozky = [];
+      d.kalendar = []; d.upozorneni = [];
+      for (const u of d.ukoly_vojta || []) u.hotovo = true;
+      for (const r of [...(d.ulohy.claude.ulohy || []), ...(d.ulohy.launchd.rutiny || [])]) if (r.stav === "pozor" || r.stav === "chyba") r.stav = "ok";
+      const s = d.souteze_stat; s.vyhry = []; s.brzy_vysledky = []; s.po_tydnech = [];
+      Object.assign(s.celkem, { hrano: 0, cekame: 0, vyhrano: 0, win_rate: 0, ziskano_kc: 0 });
+      for (const k in s.osoby) Object.assign(s.osoby[k], { hrano: 0, cekame: 0, vyhrano: 0, prohrano: 0, ziskano_kc: 0 });
+      d.souteze = "SOUHRN: dnes se nehrálo"; d.knihy.penize.vydelano = 0;
+      d.majetek = { aktualizovano: d.majetek.aktualizovano, polozek: 0, k_overeni: 0, kategorie: [], navrhy_prodeje: [] };
+      return d;
+    },
+    chyba(d) { d.pripominky = null; d.souteze_stat = { chyba: "soubor nejde přečíst" }; d.majetek = { chyba: "nejde přečíst" }; d.ulohy = null; return d; },
+    hodne(d) { // 100 nákupů, 100 domácích věcí, 40 úkolů Vojty, 6 dnes, 9 prošlých, víc upozornění, limity, velké částky
+      const t = ted(d), nak = sez(d, "Nákupy"), dp = sez(d, "Domácí práce");
+      const z = nak.polozky.filter((x) => !x.termin).map((x) => x.text);
+      while (nak.polozky.length < 100) { const i = nak.polozky.length; nak.polozky.push({ text: `${z[i % z.length]} (další ${Math.floor(i / z.length) + 2})`, termin: null, proslo: false }); }
+      const zk = dp.polozky.map((x) => x.text);
+      dp.polozky = Array.from({ length: 100 }, (_, i) => { const r = i < 9 ? -9 + i : i < 15 ? 0 : i; const x = new Date(t); x.setDate(x.getDate() + r);
+        return { text: zk[i % zk.length] + (i < zk.length ? "" : ` (${Math.floor(i / zk.length) + 1}.)`), termin: datum(x), proslo: r < 0 }; });
+      const otev = d.ukoly_vojta.filter((u) => !u.hotovo), dl = d.ukoly_vojta.reduce((a, b) => (b.text.length > a.text.length ? b : a));
+      d.ukoly_vojta = [{ ...dl, hotovo: false, skupina: "1. Teď u Macu – rychlé (do 10 min)" },
+        ...Array.from({ length: 39 }, (_, i) => ({ ...otev[i % otev.length], text: otev[i % otev.length].text + (i < otev.length ? "" : ` (${Math.floor(i / otev.length) + 1}.)`) })),
+        ...d.ukoly_vojta.filter((u) => u.hotovo)].sort((a, b) => String(a.skupina).localeCompare(String(b.skupina)));
+      d.upozorneni = [HLASKA, "Ranní export Připomínek se nepovedl, úkoly jsou ze včerejška. Zkusím to znovu v 7:30."];
+      const r = (d.ulohy.launchd.rutiny || [])[0]; if (r) { r.stav = "chyba"; r.pozn = "Hlídač LEGA ráno nedoběhl, Bazoš neodpovídal. Zkusím to zítra ve 4:30."; }
+      d.limity = { pet_hodin_zbyva: 22, pet_hodin_do: "23:00", tyden_zbyva: 89, cas: d.ted };
+      const s = d.souteze_stat; s.vyhry = Array.from({ length: 12 }, (_, i) => s.vyhry[i % s.vyhry.length]); s.brzy_vysledky = Array.from({ length: 30 }, (_, i) => s.brzy_vysledky[i % s.brzy_vysledky.length]);
+      s.celkem.ziskano_kc = 128950; d.knihy.penize.vydelano = 12450;
+      for (const k of d.majetek.kategorie) if (k.polozky && k.polozky.length) { k.polozky = [...k.polozky, ...k.polozky, ...k.polozky]; k.polozek = k.polozky.length; }
+      d.majetek.polozek = d.majetek.kategorie.reduce((a, k) => a + k.polozek, 0);
+      return d;
+    },
+  };
+
+  let zaloha = null;
+  window.domovTest = {
+    async ziskej() {
+      if (STAV === "nacitani") return new Promise(() => {}); // načítání bez uložených dat: nikdy nedoběhne
+      const r = await fetch("/api/prehled", { cache: "no-store" });
+      if (!r.ok) throw new Error(String(r.status));
+      let d = await r.json();
+      if (P.get("limity")) d.limity = { pet_hodin_zbyva: 22, pet_hodin_do: "23:00", tyden_zbyva: 89, cas: d.ted };
+      if (STAV === "offline") { zaloha = { cas: new Date(Date.now() - 40 * 60000).toISOString(), d: UPRAVY.hlaska(kopie(d)) }; throw new Error("offline (test)"); }
+      return UPRAVY[STAV] ? UPRAVY[STAV](kopie(d)) : d;
+    },
+    ulozene: () => zaloha,
+    zapis(text, hotovo) {
+      console.info("test: zápis jen naoko", { text: text.slice(0, 40), hotovo });
+      return new Promise((ok, ne) => setTimeout(() => (P.get("zapis") === "chyba" ? ne(new Error("test")) : ok()), 150));
+    },
+  };
+})();

@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Domov">
+<meta name="theme-color" content="#EEF1F3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0E1418" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="/design-system/znak/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/design-system/znak/png/ikona-domov-180.png">
+<link rel="preload" href="/design-system/fonty/brico.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/design-system/tokeny.css">
+<link rel="stylesheet" href="/design-system/komponenty.css">
+<link rel="stylesheet" href="app.css">
+<title>Přehled · Domov</title>
+</head>
+<body>
+<!-- Domov, směr A (Karty), Smaragd 1.4. Podle ~/kod/tovarna/zakazky/domov/DETAIL.md.
+     Cesty k API a /design-system/ jsou absolutní, ostatní relativní (běží v náhledu i v kořeni). -->
+<div class="aplikace">
+<nav class="lista" aria-label="Sekce">
+  <a href="#prehled" data-cil="prehled"><svg class="ikona" aria-hidden="true"><use href="/design-system/ikony.svg#kocka"/></svg>Přehled</a>
+  <a href="#ukoly" data-cil="ukoly"><svg class="ikona" aria-hidden="true"><use href="/design-system/ikony.svg#ukol"/></svg>Úkoly</a>
+  <a href="#nakupy" data-cil="nakupy"><svg class="ikona" aria-hidden="true"><use href="/design-system/ikony.svg#nakupy"/></svg>Nákupy</a>
+  <a href="#projekty" data-cil="projekty"><svg class="ikona" aria-hidden="true"><use href="/design-system/ikony.svg#projekty"/></svg>Projekty</a>
+</nav>
+<div>
+<main class="obrazovka prehledova" data-sablona="prehled" data-obrazovka="prehled"></main>
+<main class="obrazovka prehledova" data-sablona="seznam" data-obrazovka="ukoly" hidden></main>
+<main class="obrazovka prehledova" data-sablona="seznam" data-obrazovka="nakupy" hidden></main>
+<main class="obrazovka prehledova" data-sablona="seznam" data-obrazovka="projekty" hidden></main>
+<main class="obrazovka prehledova" data-sablona="detail" data-obrazovka="souteze" hidden></main>
+<main class="obrazovka prehledova" data-sablona="seznam" data-obrazovka="majetek" hidden></main>
+<main class="obrazovka prehledova" data-sablona="detail" data-obrazovka="minie" hidden></main>
+<main class="obrazovka prehledova" data-sablona="projekt" data-obrazovka="projekt" hidden>
+  <header class="hlavicka-pod"><a class="tlacitko ikonove" href="#prehled" aria-label="Zpět na Přehled" data-zpet><svg class="ikona" aria-hidden="true"><use href="/design-system/ikony.svg#zpet"/></svg></a><h1 class="na-radek" data-projekt-nazev tabindex="-1">Projekt</h1></header>
+  <iframe class="ramec" title="Projekt" data-ramec></iframe>
+</main>
+</div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="list-pozadi" id="list" hidden><div class="list" role="dialog" aria-modal="true" aria-labelledby="list-nadpis"></div></div>
+<script src="app.js"></script>
+</body>
+</html>
