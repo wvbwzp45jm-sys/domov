@@ -211,6 +211,9 @@ function priprav(d) {
   return m;
 }
 
+// Smaragd 1.3 O1: akce „Všechny n“ v záhlaví karty (.karta > h2 > .tlacitko), krátký popisek; list zespodu z LISTY
+const vsechnyH2 = (klic, n, al) => `<button class="tlacitko" type="button" data-list="${klic}" aria-label="${esc(al)}">Všechny ${n}</button>`;
+
 // ---------- Featura 2: Přidat na nákup ----------
 // Duplicita: bez velikosti písmen, emoji a nadbytečných mezer (stejně jako server); u podúkolu i jen poslední část.
 const normNakup = (t) => cisty(t).toLocaleLowerCase("cs");
@@ -639,9 +642,9 @@ function blokNaVas() {
   const vsechny = (k) => {
     const p = u[k].length; if (p <= 3) return "";
     LISTY[`na-vas-${k}`] = `<h2 id="list-nadpis">Na vás · ${OSOBA[k][1]} ${p}</h2>${u[k].map((x) => radekUkonu(x, k)).join("")}`;
-    return `<div class="tlacitka"><button class="tlacitko" type="button" data-list="na-vas-${k}" aria-label="Všechny úkony, ${OSOBA[k][1]}, ${p}">Všechny ${p}</button></div>`;
+    return vsechnyH2(`na-vas-${k}`, p, `Všechny úkony, ${OSOBA[k][1]}, ${p}`);
   };
-  const karta = (k) => (u[k].length ? `<section class="karta${n === 1 ? " vlevo" : ""}" data-na-vas="${k}"><h2>${OSLOVENI[k]} <span class="osoba" aria-label="${OSOBA[k][1]}">${k}</span></h2>${u[k].slice(0, 3).map((x) => radekUkonu(x, k)).join("")}${vsechny(k)}</section>` : "");
+  const karta = (k) => (u[k].length ? `<section class="karta${n === 1 ? " vlevo" : ""}" data-na-vas="${k}"><h2>${OSLOVENI[k]} <span class="osoba" aria-label="${OSOBA[k][1]}">${k}</span>${vsechny(k)}</h2>${u[k].slice(0, 3).map((x) => radekUkonu(x, k)).join("")}</section>` : "");
   const obsah = n ? karta("A") + karta("V") : '<div class="karta vlevo"><div class="prazdne" role="status">Na vás dnes nic nečeká.</div></div>';
   // nadpis jen v levém sloupci (.vlevo), na střední tak nic nejde přes střed okna
   return `<section data-blok="na-vas">${vlevo('<h2 class="oddil vlevo">Na vás</h2>')}`
@@ -652,8 +655,8 @@ function kartaUplatneni() {
   const v = M.kUplatneni; if (!v || !v.length) return ""; // nic k uplatnění: karta se neukazuje
   const r = (x) => `<a class="radek" href="#souteze" role="button" data-vyhra="${esc(x.id)}"><span class="na-dva-radky">${osobaZnak(x.kdo)}${esc(cisty(x.nazev))}<span class="slabe"> · ${x.akce}</span></span>${vpravoDal(terminVyhry(x))}</a>`;
   LISTY.uplatnit = `<h2 id="list-nadpis">K uplatnění ${v.length}</h2>${v.map(r).join("")}`;
-  const vse = v.length > 3 ? `<div class="tlacitka"><button class="tlacitko" type="button" data-list="uplatnit" aria-label="Všechny výhry k uplatnění, ${v.length}">Všechny ${v.length}</button></div>` : "";
-  return `<section class="karta" data-karta="k-uplatneni"><h2>${ik("kalendar")}K uplatnění</h2>${v.slice(0, 3).map(r).join("")}${vse}</section>`;
+  const vse = v.length > 3 ? vsechnyH2("uplatnit", v.length, `Všechny výhry k uplatnění, ${v.length}`) : "";
+  return `<section class="karta" data-karta="k-uplatneni"><h2>${ik("kalendar")}K uplatnění${vse}</h2>${v.slice(0, 3).map(r).join("")}</section>`;
 }
 // List zespodu: Napsat e-mail / Otevřít soutěž, pak Odesláno (.ukol) a Vynechat; u výhry Uplatněno
 let LIST_S = null;
@@ -743,14 +746,13 @@ function obrazovkaSouteze() {
     const rv = (v) => { const t = esc(cisty(v.nazev)); return `<div class="radek"><span>${v.stav !== "uplatněno" ? `<b>${t}</b>` : t}<span class="slabe"> · ${esc(v.stav)}</span></span><span class="vpravo">${v.hodnota_kc ? kc(v.hodnota_kc) : ""}</span></div>`; };
     const nv = vyhry.length;
     LISTY.vyhry = `<h2 id="list-nadpis">Výhry ${nv}</h2>${vyhry.map(rv).join("")}`;
-    const kVyhry = nv ? `<section class="karta"><h2>${ik("soutez")}Výhry ${nv}</h2>${vyhry.slice(0, 3).map(rv).join("")}`
-      + (nv > 3 ? `<div class="tlacitka"><button class="tlacitko" type="button" data-list="vyhry" aria-label="Všechny výhry, ${nv}">Všechny ${nv}</button></div>` : "") + "</section>"
+    const kVyhry = nv ? `<section class="karta"><h2>${ik("soutez")}Výhry ${nv}${nv > 3 ? vsechnyH2("vyhry", nv, `Všechny výhry, ${nv}`) : ""}</h2>${vyhry.slice(0, 3).map(rv).join("")}</section>`
       : `<section class="karta"><h2>${ik("soutez")}Výhry</h2><p class="slabe">Zatím nic. Losuje se průběžně.</p></section>`;
     const brzy = s.brzy_vysledky || [];
     const rb = (b) => `<div class="radek"><span>${esc(cisty(b.nazev))}</span><span class="vpravo">${b.kdy ? denZ(b.kdy) : ""}</span></div>`;
     LISTY.brzy = `<h2 id="list-nadpis">Brzy výsledky ${brzy.length}</h2>${brzy.map(rb).join("")}`;
-    const kBrzy = brzy.length ? `<section class="karta"><h2>${ik("kalendar")}Brzy výsledky</h2>${brzy.slice(0, 3).map(rb).join("")}`
-      + (brzy.length > 3 ? `<div class="tlacitka"><button class="tlacitko" type="button" data-list="brzy" aria-label="Všechny brzké výsledky, ${brzy.length}">Všechny ${brzy.length}</button></div>` : "") + "</section>" : "";
+    // Brzy výsledky jen v listu, v kartě Celkem řádek-odkaz s počtem (vedoucí 17. 12.)
+    const kBrzy = brzy.length ? `<a class="radek" href="#souteze" role="button" data-list="brzy" aria-label="Brzy výsledky, ${brzy.length}"><span>Brzy výsledky</span>${vpravoDal(String(brzy.length))}</a>` : "";
     const os = s.osoby || {};
     const kdo = [["Vojta", os.vojta], ["Anička", os.anicka]].filter(([, o]) => o)
       .map(([jm, o]) => `<div class="radek"><span><span class="osoba" aria-label="${jm}">${jm[0]}</span> ${jm}<span class="slabe"> · hráno ${cislo(N(o.hrano))} · výhry ${N(o.vyhrano)}</span></span></div>`).join("");
@@ -761,10 +763,9 @@ function obrazovkaSouteze() {
     const naVas = blokNaVas(), hl = `<div class="hlaska" role="status">${ik("soutez")}<span>${odkazy(odp)}</span></div>`;
     telo = (naVas ? vlevo(`<div class="vlevo">${hl}</div>`) + naVas : "") + `<div class="mrizka"><div>
 ${naVas ? "" : hl}${kartaUplatneni()}${kVyhry}</div><div>
-<section class="karta"><h2>${ik("cena")}Celkem</h2><div class="radek"><span>Získáno</span><span class="vpravo">${kc(c.ziskano_kc || 0)}</span></div><p class="slabe">Hráno ${cislo(c.hrano || 0)} · čeká na los ${cislo(c.cekame || 0)} · úspěšnost ${ces}</p></section>
-${kBrzy}${kdo ? `<section class="karta"><h2>${ik("info")}Kdo hraje</h2>${kdo}</section>` : ""}
-${graf ? `<section class="karta"><details data-klic="tydny"><summary>Po týdnech</summary>${graf}</details></section>` : ""}
-<section class="karta"><details data-klic="souteze-dnes"><summary>Celý dnešní přehled od Minie</summary>${mdJednoduse(D.souteze || "")}</details></section>
+<section class="karta"><h2>${ik("cena")}Celkem</h2><div class="radek"><span>Získáno</span><span class="vpravo">${kc(c.ziskano_kc || 0)}</span></div>${kBrzy}<p class="slabe">Hráno ${cislo(c.hrano || 0)} · čeká na los ${cislo(c.cekame || 0)} · úspěšnost ${ces}</p></section>
+<section class="karta"><details data-klic="podrobnosti"><summary>Podrobnosti</summary>${kdo ? `<h3>Kdo hraje</h3>${kdo}` : ""}${graf ? `<h3>Po týdnech</h3>${graf}` : ""}
+<details data-klic="souteze-dnes"><summary aria-label="Celý dnešní přehled od Minie">Celý dnešní přehled od Minie</summary>${mdJednoduse(D.souteze || "")}</details></details></section>
 ${s.cas ? `<p class="slabe">Data z ${denZ(s.cas)} ${casZ(s.cas)}</p>` : ""}</div></div>`;
   }
   return hlavickaPod("Soutěže") + offlineBlok() + telo;
@@ -1031,7 +1032,7 @@ document.addEventListener("click", (ev) => {
   const b = t.closest("[data-volba]"); if (b) volba(b.dataset.volba, true);
   if (t.closest("[data-obnovit]")) { nacti(true); return; }
   const l = t.closest("[data-list]");
-  if (l) { const o = $("#list"); $(".list", o).innerHTML = LISTY[l.dataset.list] + '<div class="akce-dole"><button class="tlacitko plne" type="button" data-zavrit>Zavřít</button></div>'; o.hidden = false; o.dataset.z = l.dataset.list; $("[data-zavrit]", o).focus(); return; }
+  if (l) { ev.preventDefault(); const o = $("#list"); $(".list", o).innerHTML = LISTY[l.dataset.list] + '<div class="akce-dole"><button class="tlacitko plne" type="button" data-zavrit>Zavřít</button></div>'; o.hidden = false; o.dataset.z = l.dataset.list; $("[data-zavrit]", o).focus(); return; }
   if (t.closest("[data-zavrit]") || t.matches(".list-pozadi")) zavriList();
   // Klepnutí na aktivní cíl lišty vrátí na začátek sekce
   const a = t.closest(".lista a");
