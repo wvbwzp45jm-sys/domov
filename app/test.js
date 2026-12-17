@@ -7,6 +7,9 @@
 //   /api/pripominka?test=1: server požadavek celý ověří, ale do fronty nic nezapíše; fronta je jen v prohlížeči.
 //   &fronta=ceka|chyba|chyba-konec|vratit nasimuluje stav fronty u první domácí práce, &export=stary starý export,
 //   &opakovane=ok odemkne opakované připomínky jen v prohlížeči (server je bez stav/pripominky-opakovane-ok dál odmítne).
+// - ?kalendar= (featura 4) upraví stav/kalendar-tyden.json jen v prohlížeči: stary (soubor ze včerejška, i ranní okno
+//   před souhrnem), chybi (soubor není), prazdny (týden bez akcí), nejhorsi (5 akcí dnes s dlouhými názvy, akce shodná
+//   s připomínkou, vícedenní akce), dnes0 (dnes žádná akce, zítra ano).
 (() => {
   const P = new URLSearchParams(location.search), STAV = P.get("stav") || "";
   const html = document.documentElement;
@@ -86,6 +89,34 @@
     return d;
   }
 
+  // Featura 4: kalendář na týden
+  const iso = (t) => `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
+  const posun = (t, n) => { const x = new Date(t); x.setDate(x.getDate() + n); return x; };
+  function kalendar(d, K) {
+    const t = ted(d), dnes = iso(t);
+    if (K === "chybi") { d.kalendar_tyden = null; return d; }
+    if (!d.kalendar_tyden) d.kalendar_tyden = { cas: d.ted, akce: [] };
+    const k = d.kalendar_tyden;
+    if (K === "stary") k.cas = iso(posun(t, -1)) + "T06:45";
+    if (K === "prazdny") k.akce = [];
+    if (K === "dnes0") k.akce = k.akce.filter((a) => a.den !== dnes);
+    if (K === "nejhorsi") {
+      k.cas = dnes + "T06:45";
+      const a = (den, cas, nazev) => ({ den, cas, nazev, celodenni: !cas, misto: "" });
+      k.akce = [a(dnes, "", "A+V: Vánoční trhy na Staroměstském náměstí a pak svařák u Lenky a Ondry na Vinohradech"),
+        a(dnes, "7:30", "V: Odvézt zimní pneumatiky do pneuservisu na Smíchově a vyzvednout letní"),
+        a(dnes, "12:00", "A: Oběd s holkami z práce v bistru u Národního divadla"),
+        a(dnes, "17:15", "V: Vyzvednout knihu z Aukra, Francouzská 60, nejpozději do 19:00"),
+        a(dnes, "19:00", "A+V: Leštidlo a sůl do myčky"),
+        a(dnes, "20:30", "Kino Lucerna: Duna, část druhá (rezervace na jméno Vojta)"),
+        a(iso(posun(t, 1)), "16:45", "A+V: kino Duna"), a(iso(posun(t, 1)), "", "A: Volno"),
+        ...[2, 3, 4].map((n) => a(iso(posun(t, n)), "", "V+A: Třinec")), a(iso(posun(t, 6)), "10:00", "V: Servis kola")];
+      const dp = sez(d, "Domácí práce"); // shodná připomínka dnes: ukáže se jen jednou, jako připomínka
+      if (dp) dp.polozky.push({ text: "Leštidlo a sůl do myčky \u{1F9FC}", termin: datum(t), proslo: false });
+    }
+    return d;
+  }
+
   let zaloha = null;
   window.domovTest = {
     async pripominka(telo) {
@@ -103,6 +134,7 @@
       let d = await r.json();
       if (P.get("limity")) d.limity = { pet_hodin_zbyva: 22, pet_hodin_do: "23:00", tyden_zbyva: 89, cas: d.ted };
       if (P.get("pripominky")) d = pripominky(d);
+      if (P.get("kalendar")) d = kalendar(d, P.get("kalendar"));
       if (STAV === "offline") { zaloha = { cas: new Date(Date.now() - 40 * 60000).toISOString(), d: UPRAVY.hlaska(kopie(d)) }; throw new Error("offline (test)"); }
       return UPRAVY[STAV] ? UPRAVY[STAV](kopie(d)) : d;
     },

@@ -665,6 +665,26 @@ def limity():
         return None
 
 
+def kalendar_tyden():
+    """Featura 4: akce ze společného kalendáře STALKING 1.0 na 7 dní (stav/kalendar-tyden.json, zapisuje
+    ranní souhrn přes konektor). Chybějící nebo neplatný soubor = None. Jen bezpečná pole, nic navíc."""
+    try:
+        with open(os.path.join(MINIE, "stav", "kalendar-tyden.json"), encoding="utf-8") as f:
+            d = json.load(f)
+        akce = []
+        for a in d.get("akce") or []:
+            den = str(a.get("den") or "")
+            if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", den):
+                continue
+            cas = str(a.get("cas") or "")
+            akce.append({"den": den, "cas": cas if re.fullmatch(r"\d{1,2}:\d{2}", cas) else "",
+                         "nazev": str(a.get("nazev") or "")[:200], "celodenni": bool(a.get("celodenni")),
+                         "misto": str(a.get("misto") or "")[:200]})
+        return {"cas": str(d.get("cas") or "")[:16], "akce": akce}
+    except (OSError, ValueError, TypeError, AttributeError):
+        return None
+
+
 def prehled():
     return {
         "ukoly_vojta": ukoly_vojta(),
@@ -693,6 +713,7 @@ def prehled():
         "pripominky_fronta": pripominky_fronta(),
         "pripominky_zapis": pripominky_zapis_zapnuty(),
         "pripominky_opakovane_ok": opakovane_povoleno(),
+        "kalendar_tyden": kalendar_tyden(),  # featura 4 (nepovinné): STALKING 1.0 na 7 dní, None = bez souboru
     }
 
 

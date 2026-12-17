@@ -47,6 +47,76 @@ function datumCz(x) {
   return { 0: "dnes", 1: "zítra", "-1": "včera" }[r] || (r > 1 && r < 7 ? `${DNY[x.getDay()]} ${t}` : t);
 }
 
+// ---------- Featura 4: Kalendář na týden (STALKING 1.0, stav/kalendar-tyden.json z ranního souhrnu) ----------
+// Akce jen ke čtení. Předpona „A:“, „V:“, „A+V:“ (i „V+A:“) se z textu odstraní a ukáže jako .osoba.
+const ISO = (x) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
+const srovnej = (t) => cisty(t).toLowerCase();
+function kalendarTyden(d, ted) {
+  const k = d.kalendar_tyden;
+  if (!k || typeof k !== "object" || !Array.isArray(k.akce)) return null;
+  const c = /^(\d{4})-(\d{2})-(\d{2})/.exec(k.cas || "");
+  const den = c ? den0(+c[1], +c[2], +c[3]) : null;
+  const dny = new Map();
+  for (const a of k.akce) {
+    const dm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(a && a.den || ""));
+    if (!dm) continue;
+    const x = den0(+dm[1], +dm[2], +dm[3]), r = Math.round((x - ted) / 864e5);
+    if (r < 0 || r > 6) continue;
+    let t = cisty(a.nazev), kdo = "";
+    if (/\[Scheduled Reminders\]\s*$/i.test(t)) continue;
+    const p = /^(A\s*\+\s*V|V\s*\+\s*A|A|V)\s*:\s*/i.exec(t);
+    if (p) { kdo = p[1].length > 1 ? "oba" : p[1].toUpperCase(); t = t.slice(p[0].length).trim(); }
+    if (!t) continue;
+    const cas = !a.celodenni && /^\d{1,2}:\d\d$/.test(a.cas || "") ? String(a.cas).replace(/^0(\d)/, "$1") : "";
+    if (!dny.has(r)) dny.set(r, { den: x, r, akce: [] });
+    dny.get(r).akce.push({ text: t, kdo, cas });
+  }
+  const serad = [...dny.values()].sort((a, b) => a.r - b.r);
+  for (const x of serad) x.akce.sort((a, b) => (a.cas ? a.cas.padStart(5, "0") : "").localeCompare(b.cas ? b.cas.padStart(5, "0") : ""));
+  return { cas: k.cas || "", den, cerstvy: !!den && +den === +ted, dny: serad };
+}
+// Akce shodná s připomínkou stejného dne se ukáže jen jednou, jako připomínka (připomínka dostane čas akce)
+function kalendarBezZdvojeni(kal, pripominky) {
+  for (const x of kal.dny) {
+    x.akce = x.akce.filter((a) => {
+      const shoda = pripominky.find((p) => p.termin && +p.termin === +x.den && srovnej(p.text) === srovnej(a.text));
+      if (shoda && a.cas && !shoda.cas) shoda.cas = a.cas;
+      return !shoda;
+    });
+  }
+  kal.dny = kal.dny.filter((x) => x.akce.length);
+  kal.pocet = kal.dny.reduce((s, x) => s + x.akce.length, 0);
+  // do karty Dnes jen z dnešního souboru (soubor ze včerejška by Dnes zkreslil)
+  kal.dnes = kal.cerstvy && kal.dny[0] && kal.dny[0].r === 0 ? kal.dny[0].akce : [];
+}
+const OSOBA = { A: ["A", "Anička"], V: ["V", "Vojta"], oba: ["oba", "oba"] };
+const osobaZnak = (kdo) => (OSOBA[kdo] ? `<span class="osoba${kdo === "oba" ? " oba" : ""}" aria-label="${OSOBA[kdo][1]}">${OSOBA[kdo][0]}</span> ` : "");
+const akceKratce = (a) => (a.kdo === "A" ? "A: " : a.kdo === "V" ? "V: " : "") + a.text;
+function popisekKalendare(kal) {
+  if (kal.cerstvy) return `Společný kalendář STALKING 1.0 · stav z ${casZ(kal.cas)}`;
+  const vcera = kal.den && Math.round((M.ted - kal.den) / 864e5) === 1;
+  const kdy = !kal.den ? "" : vcera ? "ze včerejška" : `z ${kal.den.getDate()}. ${kal.den.getMonth() + 1}.`;
+  // štítek drží jen „stav …“ (nezalamuje se), zbytek věty se zalomí jako text: na 360 px při 130 % by jinak přetekl
+  return `Společný kalendář STALKING 1.0 · <span class="stitek pozor">stav ${kdy}</span> · kalendář se dnes nenačetl`;
+}
+function skupinaKalendar() {
+  const kal = M.kal;
+  if (!kal || !kal.pocet) return ""; // prázdný týden nebo bez souboru: skupina se neukazuje
+  const radek = (a) => `<div class="radek"><span class="na-radek">${osobaZnak(a.kdo)}${esc(a.text)}</span><span class="vpravo">${a.cas ? esc(a.cas) : "celý den"}</span></div>`;
+  const nadpis = (x) => x.r === 0 ? "Dnes" : x.r === 1 ? `Zítra · ${DNY[x.den.getDay()]} ${x.den.getDate()}. ${x.den.getMonth() + 1}.`
+    : `${DNY[x.den.getDay()][0].toUpperCase()}${DNY[x.den.getDay()].slice(1)} ${x.den.getDate()}. ${x.den.getMonth() + 1}.`;
+  const blok = (x) => `<h3>${nadpis(x)}</h3>` + x.akce.map(radek).join("");
+  // Dnes a Zítra rozbalené; když by jich bylo víc než 6, Zítra se sbalí s dalšími dny (sekce do 2 obrazovek, FEATURY 4.6)
+  const pocetDo = (r) => kal.dny.filter((x) => x.r <= r).reduce((s, x) => s + x.akce.length, 0);
+  const mez = pocetDo(1) > 6 ? 0 : 1;
+  const hned = kal.dny.filter((x) => x.r <= mez), dalsi = kal.dny.filter((x) => x.r > mez);
+  const nDalsi = dalsi.reduce((s, x) => s + x.akce.length, 0);
+  return `<section id="ukoly-kalendar"><h3 class="oddil" data-nazev="V kalendáři">V kalendáři (${kal.pocet})</h3><p class="slabe">${popisekKalendare(kal)}</p><div class="karta">`
+    + hned.map(blok).join("")
+    + (nDalsi ? `<details data-klic="ukoly-kalendar-dalsi"><summary>Další dny (${nDalsi})</summary>${dalsi.map(blok).join("")}</details>` : "")
+    + "</div></section>";
+}
+
 function priprav(d) {
   const m = { chyby: new Set() };
   const t0 = /^(\d{4})-(\d{2})-(\d{2})/.exec(d.ted || "");
@@ -100,8 +170,11 @@ function priprav(d) {
     if (!Array.isArray(d.pripominky)) throw new Error("pripominky");
     const doma = roztrid(["Domácí práce", "Opravit"]);
     doma.pozdeji.push(...doma.bez); delete doma.bez;
-    // Kalendář: položka shodná s připomínkou se ukáže jednou, s časem z kalendáře
-    for (const k of d.kalendar || []) {
+    // Kalendář: položka shodná s připomínkou se ukáže jednou, s časem z kalendáře.
+    // Featura 4: s dnešním kalendar_tyden se Apple export do Dnes nebere (akce jsou v m.kal), jinak bez kopií připomínek.
+    m.kal = kalendarTyden(d, ted);
+    for (const k of m.kal && m.kal.cerstvy ? [] : d.kalendar || []) {
+      if (/\[Scheduled Reminders\]\s*$/i.test(String(k))) continue;
       let t = cisty(k).replace(/\s*\[[^\]]*\]$/, ""), c = "";
       const r = /^(\d{1,2}:\d\d)\s+(.*)$/.exec(t), cd = /^celý den\s+(.*)$/i.exec(t);
       if (r) { c = r[1]; t = r[2]; } else if (cd) t = cd[1];
@@ -111,6 +184,7 @@ function priprav(d) {
       if (shoda) shoda.cas = c; else doma.dnes.push({ text: t, cas: c, termin: ted, nad: "", kalendar: true });
     }
     doma.dnes.sort((a, b) => (a.cas || "").padStart(5, "0").localeCompare((b.cas || "").padStart(5, "0")));
+    if (m.kal) kalendarBezZdvojeni(m.kal, [...doma.proslo, ...doma.dnes, ...doma.tyden, ...doma.pozdeji]);
     m.doma = doma; m.pocetDoma = Object.values(doma).reduce((s, v) => s + v.length, 0);
     const n = roztrid(["Nákupy"]);
     m.nakupy = { proslo: n.proslo, termin: [...n.dnes, ...n.tyden, ...n.pozdeji], bez: n.bez };
@@ -192,11 +266,14 @@ function hlaskaPrehled() {
 function kartaDnes() {
   if (nacitani) return kostraKarta("Dnes", "dnes", 2);
   if (M.chyby.has("pripominky")) return karta_chyba("dnes", "Dnes", "Připomínky se nenačetly, ostatní je v pořádku");
-  const dd = M.doma.dnes, pr = M.doma.proslo;
+  const ak = (M.kal && M.kal.dnes) || [], pr = M.doma.proslo;
+  // Featura 4: dnešní připomínky a dnešní akce ze STALKING v jednom řádku, podle času
+  const dd = [...M.doma.dnes.map((x) => ({ cas: x.cas || "", text: x.text })), ...ak.map((a) => ({ cas: a.cas, text: akceKratce(a) }))]
+    .sort((a, b) => (a.cas ? a.cas.padStart(5, "0") : "").localeCompare(b.cas ? b.cas.padStart(5, "0") : ""));
   let h = "";
   if (dd.length) {
-    const c = dd.length === 1 && dd[0].cas ? dd[0].cas + " " : "";
-    h += `<a class="radek" href="#ukoly-dnes" data-plny><span class="na-radek"><b>${dd.length} dnes</b> · ${c}${esc(dd.map((x) => x.text).join(", "))}</span>${ik("dal")}</a>`;
+    const kam = M.doma.dnes.length ? "#ukoly-dnes" : "#ukoly-kalendar";
+    h += `<a class="radek" href="${kam}" data-plny><span class="na-radek"><b>${dd.length} dnes</b> · ${esc(dd.map((x) => (x.cas ? x.cas + " " : "") + x.text).join(", "))}</span>${ik("dal")}</a>`;
   }
   if (pr.length) h += `<a class="radek prosle" href="#ukoly-proslo" data-plny><span class="na-radek"><b>${pr.length} po termínu</b> · ${esc(pr.map((x) => x.text).join(", "))}</span>${ik("dal")}</a>`;
   if (!h) h = '<p class="slabe">Dnes nic. Užij si to.</p>';
@@ -204,7 +281,7 @@ function kartaDnes() {
     const sl = [dd.length ? `${dd.length} dnes` : "", pr.length ? `${pr.length} po termínu` : ""].filter(Boolean).join(" · ");
     h += `<a class="radek${pr.length ? " prosle" : ""}" href="#ukoly-doma" data-krok1 hidden><span class="na-radek"><b>${sl}</b></span>${ik("dal")}</a>`;
   }
-  return `<section class="karta" data-karta-dnes><h2>${ik("dnes")}Dnes <span class="stitek">z Připomínek</span></h2>${h}</section>`;
+  return `<section class="karta" data-karta-dnes><h2>${ik("dnes")}Dnes <span class="stitek">${ak.length ? "z Připomínek a kalendáře" : "z Připomínek"}</span></h2>${h}</section>`;
 }
 
 // Odkazy v textech (F2): [text](url) a holé http(s) adresy, jako starý inline(). Text se escapuje, povolené jen http(s).
@@ -333,14 +410,14 @@ function panelDoma() {
   const h2 = '<h2 data-panel-nadpis>Doma <span class="osoba oba">oba</span></h2>';
   if (nacitani) return h2 + kostraKarta("Po termínu", "dnes", 2) + kostraKarta("Tento týden", "kalendar", 3);
   if (M.chyby.has("pripominky")) return h2 + karta_chyba("chyba", "Doma", "Připomínky se nenačetly. Úkoly pro Vojtu jsou v pořádku");
-  const dm = M.doma;
-  if (!M.pocetDoma && M.zapis) return h2 + `<p class="slabe">${popisekPripominek()}</p>` + hlaskyZapisu(["Domácí práce", "Opravit"]) + obrazovkaStav("hotovo", "Doma nic nečeká.", "Užij si to.", { akce: "", sloupec: false });
-  if (!M.pocetDoma) return h2 + obrazovkaStav("hotovo", "Doma je hotovo.", "Nové věci přibudou z Připomínek každé ráno v 7:00.", { akce: "", sloupec: false });
+  const dm = M.doma, kal = skupinaKalendar();
+  if (!M.pocetDoma && M.zapis) return h2 + `<p class="slabe">${popisekPripominek()}</p>` + hlaskyZapisu(["Domácí práce", "Opravit"]) + obrazovkaStav("hotovo", "Doma nic nečeká.", "Užij si to.", { akce: "", sloupec: false }) + kal;
+  if (!M.pocetDoma) return h2 + obrazovkaStav("hotovo", "Doma je hotovo.", "Nové věci přibudou z Připomínek každé ráno v 7:00.", { akce: "", sloupec: false }) + kal;
   const c = casZ(String(D.export_cas || "").replace(" ", "T"));
   const pod = M.zapis ? `<p class="slabe">${popisekPripominek()}</p>` + hlaskyZapisu(["Domácí práce", "Opravit"])
     : `<p class="slabe">Z Připomínek, jen ke čtení · odškrtni v Připomínkách${c ? ` · stav z ${c}` : ""}</p>`;
   return h2 + pod
-    + skCteni(dm.proslo, "Po termínu", "ukoly-proslo", true) + skCteni(dm.dnes, "Dnes", "ukoly-dnes")
+    + skCteni(dm.proslo, "Po termínu", "ukoly-proslo", true) + skCteni(dm.dnes, "Dnes", "ukoly-dnes") + kal
     + skCteni(dm.tyden, "Tento týden", "ukoly-tyden") + skCteni(dm.opravit, "Opravit", "ukoly-opravit")
     + skCteni(dm.pozdeji, "Později", "ukoly-pozdeji", false, true);
 }
@@ -603,7 +680,7 @@ function ukaz(navigace = true) {
   document.title = `${nazev} · Domov`;
   if (cil === "ukoly") {
     // Hash rozhoduje jen při navigaci; při překreslení (otočení, obnovení dat) platí poslední volba (F1)
-    let k = !navigace ? volba.k : h === "ukoly-vojta" ? "vojta" : ["ukoly-dnes", "ukoly-proslo", "ukoly-doma"].includes(h) ? "doma" : null;
+    let k = !navigace ? volba.k : h === "ukoly-vojta" ? "vojta" : ["ukoly-dnes", "ukoly-proslo", "ukoly-doma", "ukoly-kalendar"].includes(h) ? "doma" : null;
     if (!k) try { k = localStorage.getItem("domov-ukoly"); } catch (e) { /* nic */ }
     volba(k === "vojta" ? "vojta" : "doma", false);
   }
