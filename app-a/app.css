@@ -1,4 +1,0 @@
-/* Domov (směr A, Smaragd 1.4): jen to, co Smaragd nemá. Všechno ostatní je v /design-system/.
-   Podle DETAIL.md oddíl 11 zůstává jediné: točení ikony Obnovit při načítání. */
-#obnovit.nacita .ikona { animation: tocit 0.9s linear infinite; }
-@keyframes tocit { to { transform: rotate(360deg); } }
