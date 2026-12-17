@@ -12,12 +12,13 @@ const NB = "\u202f"; // úzká nezlomitelná mezera (tisíce, %, Kč, °C)
 const cislo = (n) => Math.round(n).toLocaleString("cs-CZ").replace(/\s/g, NB);
 const kc = (n) => cislo(n) + NB + "Kč";
 const ik = (i) => `<svg class="ikona" aria-hidden="true"><use href="/design-system/ikony.svg#${i}"/></svg>`;
-const mnozne = (n, a, b, c) => `${n} ${n === 1 ? a : n >= 2 && n <= 4 ? b : c}`;
+const N = (x) => Number(x) || 0; // čísla z dat vždy jako čísla (nic se nevloží jako HTML)
+const mnozne = (n0, a, b, c) => { const n = N(n0); return `${n} ${n === 1 ? a : n >= 2 && n <= 4 ? b : c}`; };
 const EMOJI = /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}\u{200D}\u{20E3}]/gu;
 const cisty = (t) => String(t ?? "").replace(EMOJI, "").replace(/`/g, "").replace(/\*\*/g, "").replace(/\s+/g, " ").trim();
 const DNY = ["ne", "po", "út", "st", "čt", "pá", "so"];
-const casZ = (iso) => (iso && iso.length >= 16 ? iso.slice(11, 16).replace(/^0/, "") : "");
-const denZ = (iso) => { const [y, mo, dd] = String(iso).slice(0, 10).split("-"); return `${+dd}. ${+mo}.`; };
+const casZ = (iso) => (iso && iso.length >= 16 ? esc(String(iso).slice(11, 16).replace(/^0/, "")) : "");
+const denZ = (iso) => { const [y, mo, dd] = String(iso).slice(0, 10).split("-"); return `${N(dd)}. ${N(mo)}.`; };
 const casT = (d) => `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
 const den0 = (y, m, d) => new Date(y, m - 1, d);
 
@@ -135,8 +136,9 @@ function ziskano(klic) {
 
 // ---------- Společné kousky ----------
 function hlavicka(nadpis, pod, { obnovit = false, idH1 = "" } = {}) {
-  return `<header class="hlavicka"><div class="na-radek"><h1 tabindex="-1"${idH1 ? ` id="${idH1}"` : ""}>${nadpis}</h1><p class="slabe na-radek" data-souhrn>${pod}</p></div>`
-    + (obnovit ? `<button class="tlacitko ikonove" id="obnovit" type="button" aria-label="Obnovit" data-obnovit>${ik("obnovit")}</button>` : "") + "</header>";
+  // Od 600 px jen v levém sloupci (.mrizka > .vlevo, Smaragd 1.4): podnadpis tak nikdy nejde přes střed okna
+  return `<div class="mrizka"><header class="hlavicka vlevo"><div class="na-radek"><h1 tabindex="-1"${idH1 ? ` id="${idH1}"` : ""}>${nadpis}</h1><p class="slabe na-radek" data-souhrn>${pod}</p></div>`
+    + (obnovit ? `<button class="tlacitko ikonove" id="obnovit" type="button" aria-label="Obnovit" data-obnovit>${ik("obnovit")}</button>` : "") + "</header></div>";
 }
 const hlavickaPod = (nadpis) => `<header class="hlavicka-pod"><a class="tlacitko ikonove" href="#prehled" aria-label="Zpět na Přehled" data-zpet>${ik("zpet")}</a><h1 tabindex="-1">${nadpis}</h1></header>`;
 const karta_chyba = (ikona, nadpis, co) => `<section class="karta chyba"><h2>${ik(ikona)}${nadpis}<button class="tlacitko" type="button" data-obnovit>Zkusit znovu</button></h2><p class="slabe">${co}</p></section>`;
@@ -151,12 +153,12 @@ function obrazovkaStav(ikona, nadpis, veta, { akce = "Zkusit znovu", cas = "", s
 }
 const naposledy = () => (casDat ? `Naposledy načteno ${casDat.getDate()}. ${casDat.getMonth() + 1}. ${casT(casDat)}` : "");
 function offlineText() {
-  if (!casDat) return "Offline · odškrtávat půjde po připojení";
+  if (!casDat) return "Offline · odškrtnout půjde po připojení";
   const dnes = new Date().toDateString() === casDat.toDateString();
-  return `Offline · data z ${dnes ? "" : `${casDat.getDate()}. ${casDat.getMonth() + 1}. `}${casT(casDat)} · odškrtávat půjde po připojení`;
+  return `Offline · odškrtnout půjde po připojení · data z ${dnes ? "" : `${casDat.getDate()}. ${casDat.getMonth() + 1}. `}${casT(casDat)}`;
 }
-const offlineHlaska = (trida = "") => `<div class="hlaska${trida}" role="status">${ik("offline")}<span class="na-radek">${esc(offlineText())}</span></div>`;
-const offlineBlok = () => (offline && D ? vlevo(offlineHlaska(" vlevo")) : "");
+const offlineHlaska = (trida = "", radek = true) => `<div class="hlaska${trida}" role="status">${ik("offline")}<span${radek ? ' class="na-radek"' : ""}>${esc(offlineText())}</span></div>`;
+const offlineBlok = () => (offline && D ? vlevo(offlineHlaska(" vlevo", false)) : "");
 const bezDat = () => obrazovkaStav("offline", "Minie neodpovídá", "Appka se nespojila s Macem. Jsi doma, nebo v Tailscale?");
 
 // ---------- Přehled ----------
@@ -185,12 +187,25 @@ function kartaDnes() {
   return `<section class="karta" data-karta-dnes><h2>${ik("dnes")}Dnes <span class="stitek">z Připomínek</span></h2>${h}</section>`;
 }
 
+// Odkazy v textech (F2): [text](url) a holé http(s) adresy, jako starý inline(). Text se escapuje, povolené jen http(s).
+// Holá adresa se ukáže jako doména (jako ve starém Domově), takže dlouhé adresy nepřetečou (F7).
+const ODKAZ = /\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)|https?:\/\/[^\s<>()"]+/g;
+function odkazy(t0, text = esc) {
+  const t = String(t0 ?? ""); let out = "", i = 0;
+  for (const m of t.matchAll(ODKAZ)) {
+    let url = m[2] || m[0], popis = m[1], konec = "";
+    if (!m[2]) { konec = (/[.,;:!?]+$/.exec(url) || [""])[0]; url = url.slice(0, url.length - konec.length); popis = url.replace(/^https?:\/\/(www\.)?/, "").replace(/[/?#].*$/, ""); }
+    out += text(t.slice(i, m.index)) + `<a href="${esc(url)}" target="_blank" rel="noopener" aria-label="${esc(popis)}">${esc(popis)}</a>` + esc(konec);
+    i = m.index + m[0].length;
+  }
+  return out + text(t.slice(i));
+}
 // Celé znění úkolu: dlouhé cesty a adresy se smí zalomit za / . _ - (jinak by v úzkém sloupci přetekly)
 const zlom = (t) => esc(t).replace(/\S{20,}/g, (w) => w.replace(/([/._-])/g, "$1<wbr>"));
 function ukolRadek(u, kratky) {
   const t = cisty(u.text);
   return `<label class="ukol${u.hotovo ? " hotovo" : ""}"><input type="checkbox" data-ukol="${u.i}" aria-label="${esc(t)}"${u.hotovo ? " checked" : ""}>`
-    + `<span${kratky ? ' class="na-radek"' : ""}>${kratky ? esc(nazevUkolu(u.text)) : zlom(t)}</span></label>`;
+    + `<span${kratky ? ' class="na-radek"' : ""}>${kratky ? esc(nazevUkolu(u.text)) : odkazy(t, zlom)}</span></label>`;
 }
 
 function kartaVojta() {
@@ -204,7 +219,7 @@ function kartaVojta() {
 }
 
 const DLAZDICE = [["Knihy", "dokument", "#projekt/knizni-nakupy", "knihy"], ["Soutěže", "soutez", "#souteze", "souteze"],
-  ["LEGO", "cena", "#projekt/lego-hlidac"], ["Rodokmeny", "rodokmen", "#projekt/rodokmen"],
+  ["LEGO", "cena", "#projekt/lego-hlidac"], ["Rodokmen", "rodokmen", "#projekt/rodokmen"],
   ["Budovy", "domacnost", "#projekt/dum-puchlovice"], ["Všechny", "dal", "#projekty"]];
 function dlazdice() {
   const a = DLAZDICE.map(([n, i, u, k]) => {
@@ -243,8 +258,10 @@ function ustup() {
     const n = M.hlasky.length;
     if (sh && (n || offline)) { // offline hláška ustoupí stejně, souhrn pak dostane „· offline“
       sh.dataset.text = sh.dataset.text || sh.textContent;
-      sh.textContent += offline ? " · offline" : ` · ${mnozne(n, "upozornění", "upozornění", "upozornění")}`;
-      if (sh.scrollWidth > sh.clientWidth + 1) sh.textContent = sh.dataset.text;
+      const co = offline ? "offline" : mnozne(n, "upozornění", "upozornění", "upozornění");
+      sh.textContent += ` · ${co}`;
+      // nevejde se: počasí ustoupí, upozornění zůstane (jinak by na Přehledu nebylo vidět vůbec)
+      if (sh.scrollWidth > sh.clientWidth + 1) sh.textContent = `${sh.dataset.text.split(" · ")[0]} · ${co}`;
     }
   }
   document.body.dataset.krok = krok;
@@ -255,14 +272,14 @@ function ustup() {
 function radekCteni(p, prosle) {
   const vpravo = [p.cas || "", p.termin ? datumCz(p.termin) : ""].filter(Boolean).join(" ");
   const nad = p.nad ? `<span class="slabe"> · ${esc(p.nad)}</span>` : "";
-  return `<div class="radek${prosle ? " prosle" : ""}"><span>${esc(p.text)}${nad}</span><span class="vpravo">${esc(vpravo)}</span></div>`;
+  return `<div class="radek${prosle ? " prosle" : ""}"><span>${odkazy(p.text)}${nad}</span><span class="vpravo">${esc(vpravo)}</span></div>`;
 }
 // Skupina seznamu (Smaragd Seznam): .oddil + karta. Víc než 15 řádků: prvních 10 a zbytek sbalený v „Dalších n“.
-function skupina(nazev, klic, radky, sbalit = false) {
-  const pocet = radky.length; if (!pocet) return "";
+function skupina(nazev, klic0, radky, sbalit = false) {
+  const pocet = radky.length, klic = esc(klic0); if (!pocet) return "";
   const obsah = pocet > 15 && !sbalit ? radky.slice(0, 10).join("") + `<details data-klic="${klic}-dalsi"><summary>Dalších ${pocet - 10}</summary>${radky.slice(10).join("")}</details>` : radky.join("");
   if (sbalit) return `<section id="${klic}"><div class="karta"><details data-klic="${klic}"><summary>${esc(nazev)} (${pocet})</summary>${obsah}</details></div></section>`;
-  return `<section id="${klic}"><h3 class="oddil">${esc(nazev)} (${pocet})</h3><div class="karta">${obsah}</div></section>`;
+  return `<section id="${klic}"><h3 class="oddil" data-nazev="${esc(nazev)}">${esc(nazev)} (${pocet})</h3><div class="karta">${obsah}</div></section>`;
 }
 const skCteni = (pol, nazev, klic, prosle = false, sbalit = false) => skupina(nazev, klic, pol.map((p) => radekCteni(p, prosle)), sbalit);
 
@@ -337,13 +354,20 @@ function filtruj() {
   const o = $('[data-obrazovka="nakupy"]'), pole = $("[data-hledat]", o); if (!pole) return;
   const q = (hledano = pole.value).trim().toLowerCase(); let n = 0;
   $$("[data-skupiny] .radek", o).forEach((r) => { const v = !q || r.textContent.toLowerCase().includes(q); r.hidden = !v; n += v; });
-  $$("[data-skupiny] section", o).forEach((s) => (s.hidden = !!q && !$$(".radek", s).some((r) => !r.hidden)));
-  $$("[data-skupiny] details", o).forEach((x) => { if (q) x.open = true; });
+  $$("[data-skupiny] section", o).forEach((s) => {
+    const k = $$(".radek", s).filter((r) => !r.hidden).length, h3 = $("h3[data-nazev]", s);
+    s.hidden = !!q && !k;
+    if (h3) h3.textContent = `${h3.dataset.nazev} (${q ? k : $$(".radek", s).length})`;
+  });
+  $$("[data-skupiny] details", o).forEach((x) => {
+    if (q) x.open = true;
+    const su = $(":scope > summary", x); if (su && x.dataset.klic.endsWith("-dalsi")) su.hidden = !!q;
+  });
   $("[data-nic]", o).hidden = n > 0;
 }
 
 // ---------- Projekty ----------
-const PROJ = { "knizni-nakupy": "Knihy", "lego-hlidac": "LEGO", rodokmen: "Rodokmeny", "dum-puchlovice": "Budovy", domacnost: "Návody k domu", tovarna: "Náhledy z Továrny" };
+const PROJ = { "knizni-nakupy": "Knihy", "lego-hlidac": "LEGO", rodokmen: "Rodokmen", "dum-puchlovice": "Budovy", domacnost: "Návody k domu", tovarna: "Náhledy z Továrny" };
 function obrazovkaProjekty() {
   if (nacitani && !D) return hlavicka("Projekty", "") + kostraKarta("Projekty", "projekty", 5);
   const p = Object.fromEntries((D.projekty || []).map((x) => [x.slozka, x]));
@@ -353,7 +377,7 @@ function obrazovkaProjekty() {
   if (p["knizni-nakupy"]) rady.push(["Knihy", "#projekt/knizni-nakupy", k.nalezeno ? `<span class="slabe"> · ${mnozne(k.nalezeno, "tip", "tipy", "tipů")}</span>` : ""]);
   rady.push(["Soutěže", "#souteze", ziskano("souteze") ? `<span class="slabe"> · získáno ${kc(ziskano("souteze"))}</span>` : ""]);
   if (p["lego-hlidac"]) rady.push(["LEGO", "#projekt/lego-hlidac", l.deals ? `<span class="slabe"> · ${mnozne(l.deals, "příležitost", "příležitosti", "příležitostí")}</span>` : ""]);
-  if (p.rodokmen) rady.push(["Rodokmeny", "#projekt/rodokmen", pocet("rodokmen", "osoba", "osoby", "osob")]);
+  if (p.rodokmen) rady.push(["Rodokmen", "#projekt/rodokmen", pocet("rodokmen", "osoba", "osoby", "osob")]);
   if (p["dum-puchlovice"]) rady.push(["Budovy", "#projekt/dum-puchlovice", pocet("dum-puchlovice", "dům", "domy", "domů")]);
   rady.push(["Majetek", "#majetek", mj.polozek ? `<span class="slabe"> · ${mnozne(mj.polozek, "věc", "věci", "věcí")}</span>` : ""]);
   if (p.domacnost) rady.push(["Návody k domu", "#projekt/domacnost", ""]);
@@ -371,7 +395,7 @@ function mdJednoduse(t) {
   const out = []; let seznam = false;
   for (const r of String(t).split("\n")) {
     if (r.startsWith("SOUHRN:")) continue;
-    const x = esc(cisty(r)).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
+    const x = odkazy(cisty(r));
     if (/^\s*([-*]|\d+\.)\s/.test(r)) { if (!seznam) { out.push("<ul>"); seznam = true; } out.push("<li>" + x.replace(/^([-*]|\d+\.)\s*/, "") + "</li>"); continue; }
     if (seznam) { out.push("</ul>"); seznam = false; }
     if (x) out.push(/^#+\s/.test(r) ? `<h3>${x.replace(/^#+\s*/, "")}</h3>` : `<p>${x}</p>`);
@@ -403,12 +427,12 @@ function obrazovkaSouteze() {
       + (brzy.length > 3 ? `<div class="tlacitka"><button class="tlacitko" type="button" data-list="brzy" aria-label="Všechny brzké výsledky, ${brzy.length}">Všechny ${brzy.length}</button></div>` : "") + "</section>" : "";
     const os = s.osoby || {};
     const kdo = [["Vojta", os.vojta], ["Anička", os.anicka]].filter(([, o]) => o)
-      .map(([jm, o]) => `<div class="radek"><span><span class="osoba" aria-label="${jm}">${jm[0]}</span> ${jm}<span class="slabe"> · hráno ${cislo(o.hrano || 0)} · výhry ${o.vyhrano || 0}</span></span></div>`).join("");
-    const tydny = (s.po_tydnech || []).slice(-8), mx = Math.max(1, ...tydny.map((t) => t.hrano || 0));
-    const graf = tydny.map((t) => `<div class="pruh"><span>${denZ(t.tyden)}</span><span class="vpravo">hráno ${t.hrano} · výhry ${t.vyhrano}</span><div class="stopa"><div style="width:${Math.round((100 * (t.hrano || 0)) / mx)}%"></div></div></div>`).join("");
-    const ces = `${String(c.win_rate ?? 0).replace(".", ",")}${NB}%`;
+      .map(([jm, o]) => `<div class="radek"><span><span class="osoba" aria-label="${jm}">${jm[0]}</span> ${jm}<span class="slabe"> · hráno ${cislo(N(o.hrano))} · výhry ${N(o.vyhrano)}</span></span></div>`).join("");
+    const tydny = (s.po_tydnech || []).slice(-8), mx = Math.max(1, ...tydny.map((t) => N(t.hrano)));
+    const graf = tydny.map((t) => `<div class="pruh"><span>${denZ(t.tyden)}</span><span class="vpravo">hráno ${N(t.hrano)} · výhry ${N(t.vyhrano)}</span><div class="stopa"><div style="width:${Math.round((100 * N(t.hrano)) / mx)}%"></div></div></div>`).join("");
+    const ces = `${String(N(c.win_rate)).replace(".", ",")}${NB}%`;
     telo = `<div class="mrizka"><div>
-<div class="hlaska" role="status">${ik("soutez")}<span>${esc(odp)}</span></div>${kVyhry}</div><div>
+<div class="hlaska" role="status">${ik("soutez")}<span>${odkazy(odp)}</span></div>${kVyhry}</div><div>
 <section class="karta"><h2>${ik("cena")}Celkem</h2><div class="radek"><span>Získáno</span><span class="vpravo">${kc(c.ziskano_kc || 0)}</span></div><p class="slabe">Hráno ${cislo(c.hrano || 0)} · čeká na los ${cislo(c.cekame || 0)} · úspěšnost ${ces}</p></section>
 ${kBrzy}${kdo ? `<section class="karta"><h2>${ik("info")}Kdo hraje</h2>${kdo}</section>` : ""}
 ${graf ? `<section class="karta"><details data-klic="tydny"><summary>Po týdnech</summary>${graf}</details></section>` : ""}
@@ -429,13 +453,13 @@ function obrazovkaMajetek() {
     const kat = mj.kategorie.filter((k) => k.polozek);
     const overit = kat.flatMap((k) => (k.polozky || []).filter((p) => p.overit).map((p) => [k.nazev, p]));
     const rad = (p, kn = "") => `<div class="radek"><span>${esc(p.nazev)}<span class="slabe"> · ${esc(kn ? kn + " · " : "")}${esc(p.misto || "")}</span></span>`
-      + ((p.pocet || 1) > 1 ? `<span class="vpravo">${p.pocet} ks</span>` : "") + "</div>";
-    pod = `${mnozne(mj.polozek, "věc", "věci", "věcí")} · ${mj.k_overeni ?? overit.length} k ověření${mj.aktualizovano ? ` · stav z ${denZ(mj.aktualizovano)}` : ""}`;
+      + (N(p.pocet) > 1 ? `<span class="vpravo">${N(p.pocet)} ks</span>` : "") + "</div>";
+    pod = `${mnozne(mj.polozek, "věc", "věci", "věcí")} · ${mj.k_overeni != null ? N(mj.k_overeni) : overit.length} k ověření${mj.aktualizovano ? ` · stav z ${denZ(mj.aktualizovano)}` : ""}`;
     telo = '<div class="mrizka">' + skupina("K ověření", "majetek-overit", overit.map(([kn, p]) => rad(p, kn)))
       + (mj.navrhy_prodeje && mj.navrhy_prodeje.length ? skupina("Návrhy prodeje", "majetek-prodej", mj.navrhy_prodeje.map((x) => `<div class="radek"><span>${esc(cisty(typeof x === "object" ? x.nazev || JSON.stringify(x) : x))}</span></div>`)) : "")
       + kat.map((k) => skupina(k.nazev, "majetek-" + k.kategorie, (k.polozky || []).map((p) => rad(p)), true)).join("") + "</div>";
   }
-  return hlavickaPod("Majetek") + offlineBlok() + (pod ? `<p class="slabe">${pod}</p>` : "") + telo;
+  return hlavickaPod("Majetek") + offlineBlok() + (pod ? vlevo(`<p class="slabe vlevo">${pod}</p>`) : "") + telo;
 }
 
 // ---------- Stav Minie (úroveň 2, Detail) ----------
@@ -450,11 +474,11 @@ function obrazovkaMinie() {
     const rut = !M.spatne.length ? "rutiny běží" : mnozne(M.spatne.length, "rutina nedoběhla", "rutiny nedoběhly", "rutin nedoběhlo");
     const odp = !n ? `<div class="hlaska ok" role="status">${ik("hotovo")}<span>Vše běží · kontrola ${kontrola}</span></div>`
       : `<div class="hlaska pozor" role="status">${ik("pozor")}<span>${mnozne(n, "upozornění", "upozornění", "upozornění")} · ${rut} · kontrola ${kontrola}</span></div>`;
-    const upoz = n ? `<section class="karta"><h2>${ik("pozor")}Co potřebuje pozornost</h2>${M.hlasky.map((t) => `<div class="radek"><span>${esc(t)}</span></div>`).join("")}</section>` : "";
+    const upoz = n ? `<section class="karta"><h2>${ik("pozor")}Co potřebuje pozornost</h2>${M.hlasky.map((t) => `<div class="radek"><span>${odkazy(t)}</span></div>`).join("")}</section>` : "";
     const lim = D.limity; // nepovinné pole: bez něj se nevykreslí nic, ani nadpis
     const limity = lim && typeof lim === "object" && lim.pet_hodin_zbyva != null
-      ? `<section class="karta"><h2>${ik("info")}Limity Claude</h2><div class="radek"><span>5 h</span><span class="vpravo">zbývá ${lim.pet_hodin_zbyva}${NB}%${lim.pet_hodin_do ? ` (do ${esc(lim.pet_hodin_do)})` : ""}</span></div>`
-        + (lim.tyden_zbyva != null ? `<div class="radek"><span>Týden</span><span class="vpravo">zbývá ${lim.tyden_zbyva}${NB}%</span></div>` : "") + "</section>" : "";
+      ? `<section class="karta"><h2>${ik("info")}Limity Claude</h2><div class="radek"><span>5 h</span><span class="vpravo">zbývá ${N(lim.pet_hodin_zbyva)}${NB}%${lim.pet_hodin_do ? ` (do ${esc(lim.pet_hodin_do)})` : ""}</span></div>`
+        + (lim.tyden_zbyva != null ? `<div class="radek"><span>Týden</span><span class="vpravo">zbývá ${N(lim.tyden_zbyva)}${NB}%</span></div>` : "") + "</section>" : "";
     const rr = (x) => { const [tr, txt] = STAV[x.stav] || ["", x.stav || ""];
       return `<div class="radek"><span>${esc(cisty(x.nazev))}<span class="slabe"> · ${esc(x.kdy || "")}</span></span><span class="stitek${tr ? " " + tr : ""}"><span class="tecka"></span>${esc(txt)}</span></div>`; };
     const tz = u.trezor;
@@ -464,7 +488,7 @@ function obrazovkaMinie() {
     telo = `<div class="mrizka"><div>${odp}${upoz}${limity}</div><div>
 <section class="karta"><details data-klic="ulohy-minie"><summary>Úlohy Minie (${cl.length})</summary>${cl.map(rr).join("")}</details></section>
 <section class="karta"><details data-klic="rutiny-macu"><summary>Rutiny Macu (${ld.length})</summary>${ld.map(rr).join("")}</details></section>
-${tz ? `<section class="karta">${rr({ ...tz, kdy: "stále" })}</section>` : ""}
+${tz ? `<section class="karta">${rr({ ...tz, nazev: "Trezor", kdy: "stále" })}</section>` : ""}
 <section class="karta"><details data-klic="casy"><summary>Odkud a kdy jsou data</summary>${rc}</details></section></div></div>`;
   }
   return hlavickaPod("Stav Minie") + offlineBlok() + telo;
@@ -507,7 +531,7 @@ function ukaz(navigace = true) {
   if (stary) { history.replaceState(null, "", "#" + stary); h = stary; }
   h = h || "prehled";
   let cil = h.startsWith("ukoly") ? "ukoly" : h.startsWith("projekt/") ? "projekt" : h;
-  if (!$(`[data-obrazovka="${cil}"]`)) { cil = "prehled"; h = "prehled"; }
+  if (!$(`[data-obrazovka="${cil}"]`) || (cil === "projekt" && !h.slice(8))) { cil = "prehled"; h = "prehled"; history.replaceState(null, "", "#prehled"); }
   const zmena = cil !== aktualni;
   $$("[data-obrazovka]").forEach((o) => (o.hidden = o.dataset.obrazovka !== cil));
   const sekce = UROVEN2.has(cil) ? "projekty" : cil; // úroveň 2 svítí vždy na Projektech
@@ -527,8 +551,8 @@ function ukaz(navigace = true) {
   }
   document.title = `${nazev} · Domov`;
   if (cil === "ukoly") {
-    let k = h === "ukoly-vojta" ? "vojta" : ["ukoly-dnes", "ukoly-proslo", "ukoly-doma"].includes(h) ? "doma" : null;
-    if (!k && !navigace && volba.k) k = volba.k;
+    // Hash rozhoduje jen při navigaci; při překreslení (otočení, obnovení dat) platí poslední volba (F1)
+    let k = !navigace ? volba.k : h === "ukoly-vojta" ? "vojta" : ["ukoly-dnes", "ukoly-proslo", "ukoly-doma"].includes(h) ? "doma" : null;
     if (!k) try { k = localStorage.getItem("domov-ukoly"); } catch (e) { /* nic */ }
     volba(k === "vojta" ? "vojta" : "doma", false);
   }
@@ -573,10 +597,10 @@ document.addEventListener("change", async (ev) => {
     await zapis(u.text, hotovo);
     u.hotovo = hotovo;
     if (hotovo) toast("Odškrtnuto", "hotovo", { text: "Vrátit", fn: async () => {
-      try { await zapis(u.text, false); u.hotovo = false; oznac(u.i, false); toast("Vráceno mezi úkoly"); }
+      try { await zapis(u.text, false); u.hotovo = false; oznac(u.i, false); toast("Vráceno"); }
       catch (e) { toast("Nepodařilo se vrátit, zkus to znovu.", "chyba"); }
     } });
-    else toast("Vráceno mezi úkoly");
+    else toast("Vráceno");
   } catch (e) {
     oznac(u.i, !hotovo);
     toast("Nepodařilo se uložit, zkus to znovu.", "chyba");
