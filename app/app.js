@@ -1050,6 +1050,13 @@ document.addEventListener("pointerup", (ev) => { if (ev.target.matches && ev.tar
 document.addEventListener("click", (ev) => {
   const t = ev.target;
   if (procVypnuto(t)) return;
+  // Zpět v projektu: když je rámeček hlouběji než na úvodu projektu (náhled z Továrny), vrátí se na úvod projektu, ne na Projekty.
+  const zp = t.closest('[data-obrazovka="projekt"] [data-zpet]');
+  if (zp) {
+    const r = $("[data-ramec]"), u = `/projekty/${encodeURIComponent(r.dataset.k || "")}/`;
+    let kde = ""; try { kde = r.contentWindow.location.pathname; } catch (e) { /* jiný původ */ }
+    if (r.dataset.k && kde.startsWith(u) && kde !== u) { ev.preventDefault(); try { r.contentWindow.location.replace(u); } catch (e) { r.src = u; } return; }
+  }
   const b = t.closest("[data-volba]"); if (b) volba(b.dataset.volba, true);
   if (t.closest("[data-obnovit]")) { nacti(true); return; }
   const l = t.closest("[data-list]");
