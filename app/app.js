@@ -344,13 +344,26 @@ function kartaVojta() {
 const DLAZDICE = [["Knihy", "dokument", "#projekt/knizni-nakupy", "knihy"], ["Soutěže", "soutez", "#souteze", "souteze"],
   ["LEGO", "cena", "#projekt/lego-hlidac"], ["Rodokmen", "rodokmen", "#projekt/rodokmen"],
   ["Budovy", "domacnost", "#projekt/dum-puchlovice"], ["Všechny", "dal", "#projekty"]];
+// Smaragd 1.10 (D29): velké karty s jedním řádkem stavu (stejná čísla jako v Projektech)
+function stavDlazdice(n) {
+  if (nacitani || !D) return "";
+  const p = Object.fromEntries((D.projekty || []).map((x) => [x.slozka, x]));
+  const poc = (s, a, b, c) => { const x = (p[s] || {}).pocet; return x ? mnozne(x, a, b, c) : ""; };
+  const k = D.knihy || {}, l = (D.lego || {}).stats || {};
+  if (n === "Knihy") return ziskano("knihy") ? `ušetřeno ${kc(ziskano("knihy"))}` : k.nalezeno ? mnozne(k.nalezeno, "tip", "tipy", "tipů") : "";
+  if (n === "Soutěže") return ziskano("souteze") ? `získáno ${kc(ziskano("souteze"))}` : "";
+  if (n === "LEGO") return l.deals ? mnozne(l.deals, "příležitost", "příležitosti", "příležitostí") : "";
+  if (n === "Rodokmen") return poc("rodokmen", "osoba", "osoby", "osob");
+  if (n === "Budovy") return poc("dum-puchlovice", "dům", "domy", "domů");
+  return "";
+}
 function dlazdice() {
-  const a = DLAZDICE.map(([n, i, u, k]) => {
-    const c = nacitani || !k ? 0 : ziskano(k);
-    const al = n === "Všechny" ? ' aria-label="Všechny projekty"' : c ? ` aria-label="${n}, získáno ${kc(c)}"` : "";
-    return `<a href="${u}"${al}>${ik(i)}<b class="na-radek">${n}</b>${c ? `<span>${kc(c)}</span>` : ""}</a>`;
+  const a = DLAZDICE.map(([n, i, u]) => {
+    if (n === "Všechny") return `<a class="vsechny" href="${u}" aria-label="Všechny projekty">${ik(i)}<b class="na-radek">${n}</b></a>`;
+    const st = stavDlazdice(n);
+    return `<a href="${u}"${st ? ` aria-label="${n}, ${esc(st)}"` : ""}>${ik(i)}<b class="na-radek">${n}</b>${st ? `<span>${esc(st)}</span>` : ""}</a>`;
   });
-  // Smaragd 1.4 (D6): rozcestník 3 | 3 = dva .dlazdice.male v .mrizka (na kompaktní pod sebou s mezerou 8)
+  // Smaragd 1.4 (D6) a 1.10 (D29): dva .dlazdice.male v .mrizka, na kompaktní pod sebou, od 600 px dva sloupce karet
   return `<div class="mrizka" data-dlazdice><nav class="dlazdice male" aria-label="Projekty">${a.slice(0, 3).join("")}</nav>`
     + `<nav class="dlazdice male" aria-label="Projekty, další">${a.slice(3).join("")}</nav></div>`;
 }
@@ -362,7 +375,7 @@ function obrazovkaPrehled() {
     + `<div class="mrizka">${kartaDnes()}${kartaVojta()}</div>` + dlazdice();
 }
 
-// Přehled ustupuje podle Smaragdu 1.3, měří spodní hranu dlaždic proti horní hraně lišty (ne podle velikosti okna)
+// Přehled ustupuje podle Smaragdu 1.3/1.10, měří začátek první karty projektů proti horní hraně lišty (ne podle velikosti okna)
 function ustup() {
   const o = $('[data-obrazovka="prehled"]'); if (!o || o.hidden || nacitani) return;
   const karta = $("[data-karta-dnes]", o), k1 = karta && $("[data-krok1]", karta), hl = $("[data-hlaska]", o), sh = $("[data-souhrn]", o);
@@ -372,7 +385,8 @@ function ustup() {
   if (sh && sh.dataset.text) sh.textContent = sh.dataset.text;
   const dl = $("[data-dlazdice]", o), lis = $(".lista");
   const mez = () => (P.get("rozpocet") ? +P.get("rozpocet") : innerWidth < 840 ? lis.getBoundingClientRect().top - 24 : innerHeight);
-  const dole = () => Math.max(...$$(".dlazdice", dl).map((x) => x.getBoundingClientRect().bottom));
+  // Smaragd 1.10 (D29): projekty jsou velké karty a Přehled se roluje; na první obrazovce stačí začátek první karty (48 px)
+  const dole = () => Math.min(...$$(".dlazdice a", dl).map((x) => x.getBoundingClientRect().top)) + 48;
   const venku = () => dole() > mez();
   let krok = 0;
   if (venku() && k1) { $$("[data-plny]", karta).forEach((a) => (a.hidden = true)); k1.hidden = false; krok = 1; }
