@@ -873,7 +873,14 @@ function ukaz(navigace = true) {
     nazev = PROJ[k] || ((D && D.projekty) || []).find((x) => x.slozka === k)?.nazev || "Projekt";
     $("[data-projekt-nazev]").textContent = nazev;
     const r = $("[data-ramec]");
-    if (r.dataset.k !== k) { r.dataset.k = k; r.title = nazev; r.src = `/projekty/${encodeURIComponent(k)}/`; }
+    // Projekt se mění přes location.replace, ne src: změna src přidá záznam do historie a gesto Zpět pak
+    // v rámečku vrátí předchozí projekt pod novým nadpisem (Náhledy ukazovaly Knihy). Porovnává se skutečná adresa rámečku.
+    const u = `/projekty/${encodeURIComponent(k)}/`;
+    let kde = ""; try { kde = r.contentWindow.location.pathname; } catch (e) { /* jiný původ */ }
+    if (r.dataset.k !== k || !kde.startsWith(u)) {
+      r.dataset.k = k; r.title = nazev;
+      try { r.contentWindow.location.replace(u); } catch (e) { r.src = u; }
+    }
   }
   if (UROVEN2.has(cil)) {
     if (navigace && zmena) ukaz.zpet = predchozi === "projekty" ? "projekty" : "prehled";
