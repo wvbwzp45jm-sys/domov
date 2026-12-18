@@ -1120,6 +1120,26 @@ async function nacti(rucne = false) {
 addEventListener("hashchange", () => ukaz(true));
 matchMedia("(min-width: 600px)").addEventListener("change", () => ukaz(false));
 addEventListener("resize", () => { clearTimeout(ustup.r); ustup.r = setTimeout(ustup, 100); });
+
+// Smaragd 2.0 Sklo (S6): rolování dolů zmenší lištu na ikony, nahoru ji vrátí; po odrolování velkého nadpisu titulek ve skle nahoře
+const skloTitulek = Object.assign(document.createElement("div"), { className: "sklo-titulek" });
+skloTitulek.setAttribute("aria-hidden", "true"); document.body.append(skloTitulek);
+let skloY = scrollY, skloCeka = false;
+function skloTit() {
+  const h1 = $("main:not([hidden]) .hlavicka h1");
+  if (h1) skloTitulek.textContent = h1.textContent;
+  skloTitulek.classList.toggle("videt", !!h1 && h1.getBoundingClientRect().bottom < 8);
+}
+addEventListener("scroll", () => {
+  if (skloCeka) return; skloCeka = true;
+  requestAnimationFrame(() => {
+    const y = scrollY, h = document.documentElement;
+    if (y > skloY + 4 && y > 80) h.classList.add("sklo-sbalena");
+    if (y < skloY - 4 || y < 80) h.classList.remove("sklo-sbalena");
+    skloY = y; skloCeka = false; skloTit();
+  });
+}, { passive: true });
+addEventListener("hashchange", () => { document.documentElement.classList.remove("sklo-sbalena"); setTimeout(skloTit, 60); });
 addEventListener("online", () => { if (offline) nacti(); });
 // Otevřená appka se obnovuje sama: s čekajícím zápisem do Připomínek každých 30 s (štítek „zapisuji“ zmizí), jinak po 5 min.
 setInterval(() => { if (!document.hidden && D && !TEST && (M && (M.cekaZapis || (M.pridane && M.pridane.length)) || !casDat || Date.now() - casDat > 5 * 6e4)) nacti(); }, 30000);
