@@ -343,7 +343,7 @@ function kartaVojta() {
 
 const DLAZDICE = [["Knihy", "dokument", "#projekt/knizni-nakupy", "knihy"], ["Soutěže", "soutez", "#souteze", "souteze"],
   ["LEGO", "cena", "#projekt/lego-hlidac"], ["Rodokmen", "rodokmen", "#projekt/rodokmen"],
-  ["Budovy", "domacnost", "#projekt/dum-puchlovice"], ["Všechny", "dal", "#projekty"]];
+  ["Budovy", "domacnost", "#projekt/dum-puchlovice"], ["Design systém", "upravit", "#projekt/design-system"], ["Všechny", "dal", "#projekty"]];
 // Hry na Přehledu (Vojta 18. 12.: „hry jako karty na homepage pro rychlý přístup“); otevírají se v rámečku s tlačítkem Zpět
 const HRY = [["Mirasky", "hra", "tovarna/mirasky-hra", "hvězdy před spaním"], ["Catlight", "kocka", "tovarna/catlight", "Blues běží domů"]];
 function hry() {
@@ -362,6 +362,7 @@ function stavDlazdice(n) {
   if (n === "LEGO") return l.deals ? mnozne(l.deals, "příležitost", "příležitosti", "příležitostí") : "";
   if (n === "Rodokmen") return poc("rodokmen", "osoba", "osoby", "osob");
   if (n === "Budovy") return poc("dum-puchlovice", "dům", "domy", "domů");
+  if (n === "Design systém") return "Smaragd 2.0 · ukázka";
   return "";
 }
 function dlazdice() {
