@@ -344,6 +344,13 @@ function kartaVojta() {
 const DLAZDICE = [["Knihy", "dokument", "#projekt/knizni-nakupy", "knihy"], ["Soutěže", "soutez", "#souteze", "souteze"],
   ["LEGO", "cena", "#projekt/lego-hlidac"], ["Rodokmen", "rodokmen", "#projekt/rodokmen"],
   ["Budovy", "domacnost", "#projekt/dum-puchlovice"], ["Všechny", "dal", "#projekty"]];
+// Hry na Přehledu (Vojta 18. 12.: „hry jako karty na homepage pro rychlý přístup“); otevírají se v rámečku s tlačítkem Zpět
+const HRY = [["Mirasky", "hra", "tovarna/mirasky-hra", "hvězdy před spaním"], ["Catlight", "kocka", "tovarna/catlight", "Blues běží domů"]];
+function hry() {
+  const a = HRY.map(([n, i, c, popis]) => `<a href="#projekt/${c}" aria-label="${n}, hra, ${popis}">${ik(i)}<b class="na-radek">${n}</b><span>${popis}</span></a>`);
+  return `<h2 class="oddil">Hry</h2><div class="mrizka" data-hry>${a.map((x) => `<nav class="dlazdice male" aria-label="Hra">${x}</nav>`).join("")}</div>`;
+}
+
 // Smaragd 1.10 (D29): velké karty s jedním řádkem stavu (stejná čísla jako v Projektech)
 function stavDlazdice(n) {
   if (nacitani || !D) return "";
@@ -372,7 +379,7 @@ function obrazovkaPrehled() {
   const pod = nacitani ? '<span class="kostra kratka"></span>' : esc(M.souhrn);
   const hl = nacitani ? "" : hlaskaPrehled();
   return hlavicka("Přehled", pod, { obnovit: true }) + (hl ? vlevo(hl) : "")
-    + `<div class="mrizka">${kartaDnes()}${kartaVojta()}</div>` + dlazdice();
+    + `<div class="mrizka">${kartaDnes()}${kartaVojta()}</div>` + hry() + `<h2 class="oddil">Projekty</h2>` + dlazdice();
 }
 
 // Přehled ustupuje podle Smaragdu 1.3/1.10, měří začátek první karty projektů proti horní hraně lišty (ne podle velikosti okna)
@@ -386,7 +393,7 @@ function ustup() {
   const dl = $("[data-dlazdice]", o), lis = $(".lista");
   const mez = () => (P.get("rozpocet") ? +P.get("rozpocet") : innerWidth < 840 ? lis.getBoundingClientRect().top - 24 : innerHeight);
   // Smaragd 1.10 (D29): projekty jsou velké karty a Přehled se roluje; na první obrazovce stačí začátek první karty (48 px)
-  const dole = () => Math.min(...$$(".dlazdice a", dl).map((x) => x.getBoundingClientRect().top)) + 48;
+  const dole = () => Math.min(...$$(".dlazdice a", o).map((x) => x.getBoundingClientRect().top)) + 48; // první karta (Hry nebo Projekty)
   const venku = () => dole() > mez();
   let krok = 0;
   if (venku() && k1) { $$("[data-plny]", karta).forEach((a) => (a.hidden = true)); k1.hidden = false; krok = 1; }
@@ -883,16 +890,17 @@ function ukaz(navigace = true) {
   $$(".lista a").forEach((a) => (a.dataset.cil === sekce ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
   let nazev = NAZVY[cil];
   if (cil === "projekt") {
-    const k = h.slice(8).replace(/\/.*$/, "");
-    nazev = PROJ[k] || ((D && D.projekty) || []).find((x) => x.slozka === k)?.nazev || "Projekt";
+    const cesta = h.slice(8).replace(/\/+$/, ""), k = cesta.split("/")[0]; // hry: projekt/tovarna/catlight
+    const hra = HRY.find((x) => x[2] === cesta);
+    nazev = hra ? hra[0] : PROJ[k] || ((D && D.projekty) || []).find((x) => x.slozka === k)?.nazev || "Projekt";
     $("[data-projekt-nazev]").textContent = nazev;
     const r = $("[data-ramec]");
     // Projekt se mění přes location.replace, ne src: změna src přidá záznam do historie a gesto Zpět pak
     // v rámečku vrátí předchozí projekt pod novým nadpisem (Náhledy ukazovaly Knihy). Porovnává se skutečná adresa rámečku.
-    const u = `/projekty/${encodeURIComponent(k)}/`;
+    const u = `/projekty/${cesta.split("/").map(encodeURIComponent).join("/")}/`;
     let kde = ""; try { kde = r.contentWindow.location.pathname; } catch (e) { /* jiný původ */ }
-    if (r.dataset.k !== k || !kde.startsWith(u)) {
-      r.dataset.k = k; r.title = nazev;
+    if (r.dataset.k !== cesta || !kde.startsWith(u)) {
+      r.dataset.k = cesta; r.title = nazev;
       try { r.contentWindow.location.replace(u); } catch (e) { r.src = u; }
     }
   }
