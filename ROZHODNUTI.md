@@ -13,3 +13,4 @@
 | 2026-12-13 | Vojta | Přehled: nahoře samostatné dlaždice Rodokmeny, Budovy (Dějiny domu Puchlovice), Knihy, LEGO s přímým odkazem | „chci rovnou dlaždici a odkaz“ |
 | 2026-12-16 | Vojta | Náhledy směrů z Továrny v Domově (/projekty/tovarna/ = jen složka nahledy/), dlaždice jen ve Víc | volba 5a, klikací náhled |
 | 2026-12-16 | Vojta | Majetek: dlaždice na Přehledu (za LEGO) a karta ve Víc, jen ke čtení, bez fotek; během zakázky Továrny jako karta v existující obrazovce, ne nová obrazovka | „Ano, přidej“ |
+| 2026-12-18 | Vojta (přes Minie) | Diagram týmů a agentů jako projekt „Týmy a agenti“ (/projekty/tymy/, data /api/tymy: ~/minie/data/tymy.json + agenti z .claude/agents) | jde doplnit z dat, nová role se ukáže sama |

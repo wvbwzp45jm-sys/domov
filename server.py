@@ -29,6 +29,8 @@ PROJEKTY = {
     "tovarna": "Náhledy",
     # Živá ukázka design systému Smaragd (Vojta 18. 12.); servíruje se jen složka ukazka/
     "design-system": "Design systém",
+    # Diagram továren a agentů (Vojta 18. 12.): stránka ~/minie/projekty/tymy/, data z /api/tymy
+    "tymy": "Týmy a agenti",
 }
 
 # Rodinný design systém (Smaragd): servíruje se jen ke čtení a jen tyhle typy souborů.
@@ -990,6 +992,120 @@ def pocet_projektu(k):
         return None
 
 
+# ---------- Týmy a agenti: diagram továren (Vojta 18. 12.) ----------
+# Popis týmů je v ~/minie/data/tymy.json, agenty čteme přímo z <cesta>/.claude/agents/*.md,
+# takže nová role se v diagramu objeví sama. Posílá se jen jméno, model a krátká věta, ne celý návod agenta.
+def _frontmatter(cesta):
+    try:
+        with open(cesta, encoding="utf-8") as f:
+            t = f.read(8000)
+    except OSError:
+        return {}
+    if not t.startswith("---"):
+        return {}
+    out = {}
+    for r in t[3:].split("\n---", 1)[0].splitlines():
+        if ":" in r and not r.startswith(" "):
+            k, v = r.split(":", 1)
+            out[k.strip()] = v.strip().strip('"')
+    return out
+
+
+def _model(m):
+    m = (m or "").lower()
+    return next((x for x in ("opus", "sonnet", "haiku", "fable") if x in m), "jako relace")
+
+
+def _kratce(popis):
+    # Záložní věta pro agenta, kterého tymy.json ještě nezná: „Použij …: <co dělá>“, jinak první delší věta
+    # po úvodu („Designér továrny.“), jinak věta s „Použij“.
+    v = [x.strip() for x in re.split(r"(?<=[.!?])\s", popis) if x.strip()]
+    v = [x for x in v if not re.match(r"^[^ ]+( [^ ]+)?( \(.*\))? (továrny|Výzkumu|Domova)\.$", x)]
+    for x in v:
+        if x.startswith("Použij") and ":" in x:
+            t = x.split(":", 1)[1].strip()
+            return (t[:1].upper() + t[1:])[:200]
+    for x in v:
+        if not x.startswith("Použij") and len(x) >= 25:
+            return (x.split(":", 1)[0] + "." if ":" in x and len(x.split(":", 1)[0]) >= 25 else x)[:200]
+    return (v[0] if v else popis)[:200]
+
+
+def _nadpis(cesta, pryc=""):
+    try:
+        with open(cesta, encoding="utf-8") as f:
+            for r in f:
+                if r.startswith("# "):
+                    return r[2:].strip().replace(pryc, "", 1).strip()
+    except OSError:
+        pass
+    return None
+
+
+def _rozdelano(typ, koren):
+    if typ == "zakazky":
+        z = os.path.join(koren, "zakazky")
+        try:
+            slozky = sorted(x.name for x in os.scandir(z) if x.is_dir() and not x.name.startswith("."))
+        except OSError:
+            return []
+        return [_nadpis(os.path.join(z, s, "ZADANI.md"), "Zadání:") or s for s in slozky]
+    if typ == "produkty":
+        z = os.path.join(koren, "produkty")
+        try:
+            slozky = sorted(x.name for x in os.scandir(z) if x.is_dir() and not x.name.startswith("."))
+        except OSError:
+            return []
+        return [_nadpis(os.path.join(z, s, "BRIEF.md")) or s for s in slozky]
+    if typ == "trychtyr":
+        out = []
+        try:
+            with open(os.path.join(koren, "TRYCHTYR.md"), encoding="utf-8") as f:
+                for r in f:
+                    m = re.match(r"^\| *(\w+) *\| *\[([^\]]+)\]", r)
+                    if m and m.group(1) != "Stav":
+                        out.append("%s · %s" % (m.group(2), m.group(1)))
+        except OSError:
+            pass
+        return out
+    return []
+
+
+def tymy():
+    try:
+        with open(os.path.join(MINIE, "data", "tymy.json"), encoding="utf-8") as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        return None
+    for t in d.get("tymy", []):
+        koren = os.path.expanduser(t.get("cesta", ""))
+        vety = t.get("agenti") or {}
+        agenti = []
+        try:
+            soubory = sorted(x.name for x in os.scandir(os.path.join(koren, ".claude", "agents")) if x.name.endswith(".md"))
+        except OSError:
+            soubory = []
+        for s in soubory:
+            fm = _frontmatter(os.path.join(koren, ".claude", "agents", s))
+            klic = s[:-3]
+            v = vety.get(klic) or {}
+            if isinstance(v, str):
+                v = {"co": v}
+            jmeno = v.get("role") or (fm.get("name") or klic).replace("-", " ").capitalize()
+            agenti.append({"id": klic, "jmeno": jmeno, "model": _model(fm.get("model")),
+                           "co": v.get("co") or _kratce(fm.get("description", "")), "nove": klic not in vety})
+        poradi = list(vety)  # pořadí podle tymy.json (jak jdou ve fázích), noví agenti na konec
+        agenti.sort(key=lambda a: poradi.index(a["id"]) if a["id"] in poradi else len(poradi))
+        t["agenti"] = agenti
+        t["prace"] = _rozdelano(t.get("automaticky"), koren)
+        t.pop("cesta", None)
+    d.pop("_popis", None)
+    u = ulohy()
+    d["rutiny"] = {"claude": [x["nazev"] for x in u["claude"]["ulohy"]] if u else [],
+                   "mac": [x["nazev"] for x in u["launchd"]["rutiny"]] if u else []}
+    return d
+
+
 def bezpecna_cesta(koren, rel):
     """Cesta uvnitř kořene, jinak None (žádné ../ ani odkazy ven)."""
     koren = os.path.realpath(koren)
@@ -1023,6 +1139,8 @@ class Obsluha(http.server.SimpleHTTPRequestHandler):
         cesta = urllib.parse.unquote(urllib.parse.urlsplit(self.path).path)
         if cesta == "/api/prehled":
             return self.json(prehled())
+        if cesta == "/api/tymy":
+            return self.json(tymy())
         if cesta == "/api/knihy":
             return self.json(knihy_nacti())
         if cesta.startswith("/design-system/"):

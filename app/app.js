@@ -566,7 +566,7 @@ function filtruj() {
 }
 
 // ---------- Projekty ----------
-const PROJ = { "knizni-nakupy": "Knihy", "lego-hlidac": "LEGO", rodokmen: "Rodokmen", "dum-puchlovice": "Budovy", domacnost: "Návody k domu", tovarna: "Náhledy z Továrny", "design-system": "Design systém" };
+const PROJ = { "knizni-nakupy": "Knihy", "lego-hlidac": "LEGO", rodokmen: "Rodokmen", "dum-puchlovice": "Budovy", domacnost: "Návody k domu", tovarna: "Náhledy z Továrny", "design-system": "Design systém", tymy: "Týmy a agenti" };
 function obrazovkaProjekty() {
   if (nacitani && !D) return hlavicka("Projekty", "") + kostraKarta("Projekty", "projekty", 5);
   const p = Object.fromEntries((D.projekty || []).map((x) => [x.slozka, x]));
@@ -582,6 +582,7 @@ function obrazovkaProjekty() {
   if (p.domacnost) rady.push(["Návody k domu", "#projekt/domacnost", ""]);
   if (p.tovarna) rady.push(["Náhledy z Továrny", "#projekt/tovarna", ""]);
   if (p["design-system"]) rady.push(["Design systém", "#projekt/design-system", ""]);
+  if (p.tymy) rady.push(["Týmy a agenti", "#projekt/tymy", ""]); // diagram továren a agentů (Vojta 18. 12.)
   const radky = rady.map(([n, u, v]) => `<a class="radek" href="${u}"><span class="na-radek">${n}${v}</span>${ik("dal")}</a>`).join("");
   const upoz = M.hlasky.length;
   const stav = "Stav Minie" + `<span class="slabe"> · ${upoz ? mnozne(upoz, "upozornění", "upozornění", "upozornění") : "vše běží"}</span>`;
