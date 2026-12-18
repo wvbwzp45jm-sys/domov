@@ -544,7 +544,7 @@ function filtruj() {
 }
 
 // ---------- Projekty ----------
-const PROJ = { "knizni-nakupy": "Knihy", "lego-hlidac": "LEGO", rodokmen: "Rodokmen", "dum-puchlovice": "Budovy", domacnost: "Návody k domu", tovarna: "Náhledy z Továrny" };
+const PROJ = { "knizni-nakupy": "Knihy", "lego-hlidac": "LEGO", rodokmen: "Rodokmen", "dum-puchlovice": "Budovy", domacnost: "Návody k domu", tovarna: "Náhledy z Továrny", "design-system": "Design systém" };
 function obrazovkaProjekty() {
   if (nacitani && !D) return hlavicka("Projekty", "") + kostraKarta("Projekty", "projekty", 5);
   const p = Object.fromEntries((D.projekty || []).map((x) => [x.slozka, x]));
@@ -559,6 +559,7 @@ function obrazovkaProjekty() {
   rady.push(["Majetek", "#majetek", mj.polozek ? `<span class="slabe"> · ${mnozne(mj.polozek, "věc", "věci", "věcí")}</span>` : ""]);
   if (p.domacnost) rady.push(["Návody k domu", "#projekt/domacnost", ""]);
   if (p.tovarna) rady.push(["Náhledy z Továrny", "#projekt/tovarna", ""]);
+  if (p["design-system"]) rady.push(["Design systém", "#projekt/design-system", ""]);
   const radky = rady.map(([n, u, v]) => `<a class="radek" href="${u}"><span class="na-radek">${n}${v}</span>${ik("dal")}</a>`).join("");
   const upoz = M.hlasky.length;
   const stav = "Stav Minie" + `<span class="slabe"> · ${upoz ? mnozne(upoz, "upozornění", "upozornění", "upozornění") : "vše běží"}</span>`;

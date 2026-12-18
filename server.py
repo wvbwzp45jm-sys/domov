@@ -27,6 +27,8 @@ PROJEKTY = {
     "domacnost": "Návody k domu",
     # Klikací náhledy směrů z Továrny (Vojta 16. 12., volba 5a); jen ve Víc, ne na Přehledu
     "tovarna": "Náhledy",
+    # Živá ukázka design systému Smaragd (Vojta 18. 12.); servíruje se jen složka ukazka/
+    "design-system": "Design systém",
 }
 
 # Rodinný design systém (Smaragd): servíruje se jen ke čtení a jen tyhle typy souborů.
@@ -37,7 +39,8 @@ KORENY = {"rodokmen": os.path.join("web", "dist-domov"),
           # Dějiny domu: sestavení s base /projekty/dum-puchlovice/ (npm run build:domov v relaci Dějiny domu)
           "dum-puchlovice": os.path.join("web", "dist-domov"),
           # Továrna: servíruje se jen složka nahledy/, ne zadání a návrhy vedle ní
-          "tovarna": "nahledy"}
+          "tovarna": "nahledy",
+          "design-system": "ukazka"}
 # Počet na dlaždici: kolik podsložek má sestavený web (osoby v rodokmenu, domy v Puchlovicích).
 POCTY = {"rodokmen": "osoba", "dum-puchlovice": "dum"}
 
