@@ -14,3 +14,5 @@
 | 2026-12-16 | Vojta | Náhledy směrů z Továrny v Domově (/projekty/tovarna/ = jen složka nahledy/), dlaždice jen ve Víc | volba 5a, klikací náhled |
 | 2026-12-16 | Vojta | Majetek: dlaždice na Přehledu (za LEGO) a karta ve Víc, jen ke čtení, bez fotek; během zakázky Továrny jako karta v existující obrazovce, ne nová obrazovka | „Ano, přidej“ |
 | 2026-12-18 | Vojta (přes Minie) | Diagram týmů a agentů jako projekt „Týmy a agenti“ (/projekty/tymy/, data /api/tymy: ~/minie/data/tymy.json + agenti z .claude/agents) | jde doplnit z dat, nová role se ukáže sama |
+| 2026-12-19 | Vojta (přes Továrnu) | Plán Továrny: /projekty/tovarna-plan/, GET/POST /api/plan mění jen kdy (plan/ceka), zmenil=Vojta, zámek a tmp+replace | „chci nastavit hodinu, datum a den“ |
+| 2026-12-19 | Vojta | Karta Týmy a agenti na Přehledu | „vlastní kartu na homepagi“ |

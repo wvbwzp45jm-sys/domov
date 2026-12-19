@@ -343,7 +343,8 @@ function kartaVojta() {
 
 const DLAZDICE = [["Knihy", "dokument", "#projekt/knizni-nakupy", "knihy"], ["Soutěže", "soutez", "#souteze", "souteze"],
   ["LEGO", "cena", "#projekt/lego-hlidac"], ["Rodokmen", "rodokmen", "#projekt/rodokmen"],
-  ["Budovy", "domacnost", "#projekt/dum-puchlovice"], ["Design systém", "upravit", "#projekt/design-system"], ["Všechny", "dal", "#projekty"]];
+  ["Budovy", "domacnost", "#projekt/dum-puchlovice"], ["Design systém", "upravit", "#projekt/design-system"],
+  ["Týmy a agenti", "projekty", "#projekt/tymy"], ["Všechny", "dal", "#projekty"]]; // Týmy a agenti: Vojta 19. 12. „vlastní kartu na homepagi“
 // Hry na Přehledu (Vojta 18. 12.: „hry jako karty na homepage pro rychlý přístup“); otevírají se v rámečku s tlačítkem Zpět
 const HRY = [["Mirasky", "hra", "tovarna/mirasky-hra", "hvězdy před spaním"], ["Catlight", "kocka", "tovarna/catlight", "Blues běží domů"]];
 function hry() {
@@ -363,6 +364,7 @@ function stavDlazdice(n) {
   if (n === "Rodokmen") return poc("rodokmen", "osoba", "osoby", "osob");
   if (n === "Budovy") return poc("dum-puchlovice", "dům", "domy", "domů");
   if (n === "Design systém") return "Smaragd 2.0 · ukázka";
+  if (n === "Týmy a agenti") return "továrny a jejich agenti";
   return "";
 }
 function dlazdice() {
@@ -566,7 +568,7 @@ function filtruj() {
 }
 
 // ---------- Projekty ----------
-const PROJ = { "knizni-nakupy": "Knihy", "lego-hlidac": "LEGO", rodokmen: "Rodokmen", "dum-puchlovice": "Budovy", domacnost: "Návody k domu", tovarna: "Náhledy z Továrny", "design-system": "Design systém", tymy: "Týmy a agenti" };
+const PROJ = { "knizni-nakupy": "Knihy", "lego-hlidac": "LEGO", rodokmen: "Rodokmen", "dum-puchlovice": "Budovy", domacnost: "Návody k domu", tovarna: "Náhledy z Továrny", "design-system": "Design systém", tymy: "Týmy a agenti", "tovarna-plan": "Plán Továrny" };
 function obrazovkaProjekty() {
   if (nacitani && !D) return hlavicka("Projekty", "") + kostraKarta("Projekty", "projekty", 5);
   const p = Object.fromEntries((D.projekty || []).map((x) => [x.slozka, x]));
@@ -582,7 +584,8 @@ function obrazovkaProjekty() {
   if (p.domacnost) rady.push(["Návody k domu", "#projekt/domacnost", ""]);
   if (p.tovarna) rady.push(["Náhledy z Továrny", "#projekt/tovarna", ""]);
   if (p["design-system"]) rady.push(["Design systém", "#projekt/design-system", ""]);
-  if (p.tymy) rady.push(["Týmy a agenti", "#projekt/tymy", ""]); // diagram továren a agentů (Vojta 18. 12.)
+  if (p.tymy) rady.push(["Týmy a agenti", "#projekt/tymy", ""]);
+  if (p["tovarna-plan"]) rady.push(["Plán Továrny", "#projekt/tovarna-plan", ""]); // kdy co Továrna udělá, čas jde přepsat (Vojta 19. 12.) // diagram továren a agentů (Vojta 18. 12.)
   const radky = rady.map(([n, u, v]) => `<a class="radek" href="${u}"><span class="na-radek">${n}${v}</span>${ik("dal")}</a>`).join("");
   const upoz = M.hlasky.length;
   const stav = "Stav Minie" + `<span class="slabe"> · ${upoz ? mnozne(upoz, "upozornění", "upozornění", "upozornění") : "vše běží"}</span>`;

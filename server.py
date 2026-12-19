@@ -31,6 +31,8 @@ PROJEKTY = {
     "design-system": "Design systém",
     # Diagram továren a agentů (Vojta 18. 12.): stránka ~/minie/projekty/tymy/, data z /api/tymy
     "tymy": "Týmy a agenti",
+    # Plán Továrny (Vojta 19. 12.): kdy co Továrna udělá, čas jde přepsat; data /api/plan
+    "tovarna-plan": "Plán Továrny",
 }
 
 # Rodinný design systém (Smaragd): servíruje se jen ke čtení a jen tyhle typy souborů.
@@ -1106,6 +1108,57 @@ def tymy():
     return d
 
 
+# ---------- Plán Továrny (Vojta 19. 12.): kdy co Továrna udělá ----------
+# ~/minie/data/tovarna-plan.json vede Továrna; spouštěč v její relaci ho čte každých 10 minut.
+# Appka mění jen čas „kdy“ u položek ve stavu plan nebo ceka a zapíše zmenil = "Vojta". Zámek tovarna-plan.json.lock.
+PLAN = os.path.join(MINIE, "data", "tovarna-plan.json")
+
+
+def plan_nacti():
+    try:
+        with open(PLAN, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def plan_kdy(d, test):
+    """Vrátí (položka, chyba). kdy = "RRRR-MM-DDTHH:MM" místního času, nebo null (podle pořadí)."""
+    if not isinstance(d, dict) or not isinstance(d.get("id"), str) or "kdy" not in d:
+        return None, "chybí id nebo kdy"
+    kdy = d["kdy"]
+    if kdy is not None:
+        if not isinstance(kdy, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}", kdy):
+            return None, "čas není ve tvaru RRRR-MM-DDTHH:MM"
+        try:
+            t = datetime.datetime.strptime(kdy, "%Y-%m-%dT%H:%M")
+        except ValueError:
+            return None, "neplatné datum"
+        ted = datetime.datetime.now()
+        if t > ted + datetime.timedelta(days=366):
+            return None, "nejvýš rok dopředu"
+        if t < ted - datetime.timedelta(days=7):
+            return None, "čas je víc než týden v minulosti"
+    with ZAMEK, open(PLAN + ".lock", "w") as zamek:
+        fcntl.flock(zamek, fcntl.LOCK_EX)
+        with open(PLAN, encoding="utf-8") as f:
+            plan = json.load(f)  # poškozený soubor nepřepíšeme
+        pol = next((x for x in plan.get("polozky", []) if x.get("id") == d["id"]), None)
+        if not pol:
+            return None, "položka neexistuje"
+        if pol.get("stav") not in ("plan", "ceka"):
+            return None, "běžící nebo hotovou položku nejde přeplánovat"
+        if test:
+            return dict(pol, kdy=kdy, zmenil="Vojta"), None
+        pol["kdy"], pol["zmenil"] = kdy, "Vojta"
+        tmp = PLAN + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(plan, f, ensure_ascii=False, indent=1)
+            f.write("\n")
+        os.replace(tmp, PLAN)
+        return pol, None
+
+
 def bezpecna_cesta(koren, rel):
     """Cesta uvnitř kořene, jinak None (žádné ../ ani odkazy ven)."""
     koren = os.path.realpath(koren)
@@ -1139,6 +1192,8 @@ class Obsluha(http.server.SimpleHTTPRequestHandler):
         cesta = urllib.parse.unquote(urllib.parse.urlsplit(self.path).path)
         if cesta == "/api/prehled":
             return self.json(prehled())
+        if cesta == "/api/plan":
+            return self.json(plan_nacti())
         if cesta == "/api/tymy":
             return self.json(tymy())
         if cesta == "/api/knihy":
@@ -1194,7 +1249,7 @@ class Obsluha(http.server.SimpleHTTPRequestHandler):
 
     def do_POST(self):
         cesta = urllib.parse.urlsplit(self.path).path
-        if cesta not in ("/api/ukol", "/api/knihy", "/api/pripominka", "/api/souteze"):
+        if cesta not in ("/api/ukol", "/api/knihy", "/api/pripominka", "/api/souteze", "/api/plan"):
             return self.send_error(405)
         # Jen z vlastní stránky: JSON a Origin (pokud je) ze stejného hostitele.
         origin = self.headers.get("Origin")
@@ -1216,6 +1271,12 @@ class Obsluha(http.server.SimpleHTTPRequestHandler):
                 if radek.get("klic"):  # featura 2: appka potřebuje klíč pro Vrátit
                     return self.json({"ok": True, "test": True, "radek": radek} if test else {"ok": True, "klic": radek["klic"], "hned": bool(radek.get("hned"))})
                 return self.json({"ok": True, "test": True, "radek": radek} if test else {"ok": True})
+            if cesta == "/api/plan":  # Plán Továrny: jen čas kdy, ?test=1 jen ověří
+                test = "test=1" in urllib.parse.urlsplit(self.path).query.split("&")
+                pol, chyba = plan_kdy(d, test)
+                if chyba:
+                    return self.json({"ok": False, "chyba": chyba}, 404 if chyba == "položka neexistuje" else 400)
+                return self.json({"ok": True, "test": test, "polozka": pol})
             if cesta == "/api/souteze":  # featura 3 a 5: jen přidání řádku do hlášení, ?test=1 jen ověří
                 test = "test=1" in urllib.parse.urlsplit(self.path).query.split("&")
                 radek, chyba = soutez_hlaseni(d, test)
