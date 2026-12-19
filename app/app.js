@@ -842,6 +842,20 @@ function obrazovkaMajetek() {
 
 // ---------- Stav Minie (úroveň 2, Detail) ----------
 const STAV = { ok: ["ok", "běží"], pozor: ["pozor", "pozor"], chyba: ["chyba", "chyba"], ceka: ["", "čeká na 1. běh"], vypnuto: ["", "vypnuto"] };
+// Tempo týdne (návrh stavů od Výzkumu 19. 12.): bez AI z resetu limitu. Uplynulá část týdne proti spotřebě;
+// stíháme, když spotřeba ≤ uplynulý čas + 5 bodů rezervy.
+function tempo() {
+  const l = D && D.rozpocet && D.rozpocet.limity; if (!l || l.tyden == null || !l.tyden_reset) return null;
+  const tyden = 7 * 864e5, zbyva = l.tyden_reset * 1000 - Date.now();
+  if (zbyva <= 0 || zbyva > tyden) return null;
+  const uplynulo = Math.round(100 * (1 - zbyva / tyden)), spotreba = Math.round(l.tyden);
+  return { uplynulo, spotreba, ok: spotreba <= uplynulo + 5 };
+}
+function tempoRadek() {
+  const t = tempo(); if (!t) return "";
+  return `<div class="radek"><span>Tempo týdne</span><span class="vpravo"><span class="stitek ${t.ok ? "ok" : "pozor"}"><span class="tecka"></span>${t.ok ? "stíháme" : "rychleji, než ubývá týden"}</span></span></div>`
+    + `<p class="slabe">Z týdne uplynulo ${N(t.uplynulo)}${NB}%, spotřebovali jsme ${N(t.spotreba)}${NB}%.</p>`;
+}
 function obrazovkaMinie() {
   let telo;
   if (nacitani) telo = kostraKarta("Stav", "rutiny", 2);
@@ -856,7 +870,7 @@ function obrazovkaMinie() {
     const lim = D.limity; // nepovinné pole: bez něj se nevykreslí nic, ani nadpis
     const limity = lim && typeof lim === "object" && lim.pet_hodin_zbyva != null
       ? `<section class="karta"><h2>${ik("info")}Limity Claude</h2><div class="radek"><span>5 h</span><span class="vpravo">zbývá ${N(lim.pet_hodin_zbyva)}${NB}%${lim.pet_hodin_do ? ` (do ${esc(lim.pet_hodin_do)})` : ""}</span></div>`
-        + (lim.tyden_zbyva != null ? `<div class="radek"><span>Týden</span><span class="vpravo">zbývá ${N(lim.tyden_zbyva)}${NB}%</span></div>` : "") + "</section>" : "";
+        + (lim.tyden_zbyva != null ? `<div class="radek"><span>Týden</span><span class="vpravo">zbývá ${N(lim.tyden_zbyva)}${NB}%</span></div>` : "") + tempoRadek() + "</section>" : "";
     // Místo „běží“ výsledek posledního běhu (rozbor Výzkumu 19. 12., bod 2): „dnes 5:09“, „selhala 0:15“, „neproběhla“
     const dnesIso = (() => { const t = new Date(); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`; })();
     const kdyBeh = (iso) => (String(iso).slice(0, 10) === dnesIso ? "dnes " : denZ(iso) + " ") + casZ(iso);
