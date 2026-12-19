@@ -820,6 +820,22 @@ def roadmapa():
     return {"ted": datetime.datetime.now().isoformat(timespec="minutes"), "plany": plany, "rozpocet": rozpocet}
 
 
+def rozpocet_kratce():
+    """Výtah ze stav/rozpocet.json (skripty/rozpocet.py stav) pro Přehled: limity, pásma, spotřeba po oblastech.
+    Celý výstup je v /api/roadmapa. Starší než 6 h nebo chybějící = None."""
+    d = _json_soubor("stav/rozpocet.json", 500_000)
+    try:
+        if not d or datetime.datetime.now().timestamp() - float(d.get("cas") or 0) > 6 * 3600:
+            return None
+    except (TypeError, ValueError):
+        return None
+    out = {k: d[k] for k in ("cas", "limity", "pasma", "spotreba", "spotreba_domacnost") if k in d}
+    for k in ("tempo", "rezerva", "smi_projekty", "stav"):  # pole, která brána možná přidá
+        if k in d:
+            out[k] = d[k]
+    return out
+
+
 def rohlik():
     """Rohlík pro Domov (rozbor Výzkumu 19. 12., bod 4): stav/rohlik-domov.json píše relace Rohlík (skripty/rohlik_domov.py).
     Jen bezpečná pole, bez cen a adresy. Starší než 4 dny nebo neplatný = None, appka řádek skryje."""
@@ -1027,6 +1043,7 @@ def prehled():
         "export_cas": (cti("stav/export-domaci.cas") or "").strip() or None,
         "projekty": [{"slozka": k, "nazev": v, "pocet": pocet_projektu(k)} for k, v in PROJEKTY.items()
                      if os.path.isfile(os.path.join(koren_projektu(k), "index.html"))],
+        "rozpocet": rozpocet_kratce(),  # nepovinné; tempo a rezerva týdne pro stavový řádek na Přehledu
         "rohlik": rohlik(),  # nepovinné; None = karta Rohlíku se skryje
         "limity": limity(),  # nepovinné (nový Domov A); None = řádek limitů se skryje
         # Featura 1 (nepovinné): čas exportu Připomínek, fronta zápisu a jestli appka smí odškrtávat.
