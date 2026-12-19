@@ -32,7 +32,7 @@ PROJEKTY = {
     # Diagram továren a agentů (Vojta 18. 12.): stránka ~/minie/projekty/tymy/, data z /api/tymy
     "tymy": "Týmy a agenti",
     # Plán Továrny (Vojta 19. 12.): kdy co Továrna udělá, čas jde přepsat; data /api/plan
-    "tovarna-plan": "Plán Továrny",
+    "tovarna-plan": "Plán Továrny", "plany": "Plány",
     # Plán rodokmenu a Dějin domu (Vojta 19. 12.): co dělá která směna; data /api/plan?plan=rodokmen
     "rodokmen-plan": "Plán rodokmenu",
 }
@@ -1217,9 +1217,15 @@ PLANY = {"tovarna": PLAN, "rodokmen": os.path.join(MINIE, "data", "rodokmen-plan
 
 
 def plan_soubor(dotaz):
-    """?plan=rodokmen → soubor; bez parametru Továrna. Neznámý název → None."""
+    """?plan=rodokmen → soubor; bez parametru Továrna. Další oblasti z data/plan-<oblast>.json (Plány, Vojta 19. 12.:
+    „jeden projekt kde budou plány a master plán“); plan-pravidelne.json je jen ke čtení. Neznámý název → None."""
     n = urllib.parse.parse_qs(dotaz).get("plan", ["tovarna"])[0]
-    return PLANY.get(n)
+    if n in PLANY:
+        return PLANY[n]
+    if re.fullmatch(r"[a-z0-9-]{1,30}", n or "") and n != "pravidelne":
+        f = os.path.join(MINIE, "data", "plan-%s.json" % n)
+        return f if os.path.isfile(f) else None
+    return None
 
 
 def plan_nacti(soubor=PLAN):

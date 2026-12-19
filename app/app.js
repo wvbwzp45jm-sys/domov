@@ -315,10 +315,10 @@ function stavMinieKratce() {
   if (lim && lim.tyden_zbyva != null) c.push(`týden ${N(100 - lim.tyden_zbyva)}${NB}%${t ? (t.ok ? " (stíháme)" : " (nestíháme)") : ""}`);
   return c.join(" · ");
 }
-const DILNA = [["Stav Minie", "rutiny", "#minie"], ["Továrna", "hra", "#projekt/tovarna-plan"], ["Týmy a agenti", "projekty", "#projekt/tymy"], ["Design systém", "upravit", "#projekt/design-system"]];
+const DILNA = [["Stav Minie", "rutiny", "#minie"], ["Plány", "kalendar", "#projekt/plany"], ["Týmy a agenti", "projekty", "#projekt/tymy"], ["Design systém", "upravit", "#projekt/design-system"]];
 function dilna() {
   const a = DILNA.map(([n, i, u]) => {
-    const st = n === "Stav Minie" ? stavMinieKratce() : n === "Továrna" ? "kdy co uděláme" : stavDlazdice(n);
+    const st = n === "Stav Minie" ? stavMinieKratce() : n === "Plány" ? "hlavní plán a plány oblastí" : stavDlazdice(n);
     return `<a href="${u}"${st ? ` aria-label="${n}, ${esc(st)}"` : ""}>${ik(i)}<b class="na-radek">${n}</b>${st ? `<span>${esc(st)}</span>` : ""}</a>`;
   });
   return `<h2 class="oddil">Dílna</h2><div class="mrizka" data-dilna><nav class="dlazdice male" aria-label="Dílna">${a.slice(0, 2).join("")}</nav>`
@@ -614,7 +614,7 @@ function filtruj() {
 }
 
 // ---------- Projekty ----------
-const PROJ = { "knizni-nakupy": "Knihy", "lego-hlidac": "LEGO", rodokmen: "Rodokmen", "dum-puchlovice": "Budovy", domacnost: "Návody k domu", tovarna: "Náhledy z Továrny", "design-system": "Design systém", tymy: "Týmy a agenti", "tovarna-plan": "Plán Továrny" };
+const PROJ = { "knizni-nakupy": "Knihy", "lego-hlidac": "LEGO", rodokmen: "Rodokmen", "dum-puchlovice": "Budovy", domacnost: "Návody k domu", tovarna: "Náhledy z Továrny", "design-system": "Design systém", tymy: "Týmy a agenti", "tovarna-plan": "Plán Továrny", plany: "Plány" };
 function obrazovkaProjekty() {
   if (nacitani && !D) return hlavicka("Projekty", "") + kostraKarta("Projekty", "projekty", 5);
   const p = Object.fromEntries((D.projekty || []).map((x) => [x.slozka, x]));
@@ -630,7 +630,7 @@ function obrazovkaProjekty() {
   rady.push(["Majetek", "nakupy", "#majetek", mj.polozek ? mnozne(mj.polozek, "věc", "věci", "věcí") : ""]);
   if (p.domacnost) rady.push(["Návody k domu", "nastaveni", "#projekt/domacnost", "jak na věci v domě"]);
   if (p.tymy) rady.push(["Týmy a agenti", "projekty", "#projekt/tymy", "továrny a jejich agenti"]); // diagram továren a agentů (Vojta 18. 12.)
-  if (p["tovarna-plan"]) rady.push(["Plán Továrny", "kalendar", "#projekt/tovarna-plan", "kdy co uděláme"]); // čas jde přepsat (Vojta 19. 12.)
+  if (p.plany) rady.push(["Plány", "kalendar", "#projekt/plany", "hlavní plán a plány oblastí"]); // nahrazuje Plán Továrny (Vojta 19. 12.)
   if (p.tovarna) rady.push(["Náhledy z Továrny", "hra", "#projekt/tovarna", "návrhy a hry k prohlédnutí"]);
   if (p["design-system"]) rady.push(["Design systém", "upravit", "#projekt/design-system", stavDlazdice("Design systém")]);
   const karty = rady.map(([n, i, u, st]) => `<a href="${u}"${st ? ` aria-label="${n}, ${esc(st)}"` : ""}>${ik(i)}<b class="na-radek">${n}</b>${st ? `<span>${esc(st)}</span>` : ""}</a>`);
@@ -1206,7 +1206,8 @@ document.addEventListener("click", (ev) => {
   if (zp) {
     const r = $("[data-ramec]"), u = `/projekty/${encodeURIComponent(r.dataset.k || "")}/`;
     let kde = ""; try { kde = r.contentWindow.location.pathname; } catch (e) { /* jiný původ */ }
-    if (r.dataset.k && kde.startsWith(u) && kde !== u) { ev.preventDefault(); try { r.contentWindow.location.replace(u); } catch (e) { r.src = u; } return; }
+    // i když rámeček přešel do jiné složky (Plány → plán oblasti v tovarna-plan), vrátí se na úvod projektu
+    if (r.dataset.k && kde && kde !== u && kde.startsWith("/projekty/")) { ev.preventDefault(); try { r.contentWindow.location.replace(u); } catch (e) { r.src = u; } return; }
   }
   // Šipka ‹ v appce: když jsme sem přišli z appky a rámeček mezitím nepřidal kroky, je to systémové Zpět (žádné skákání tam a zpět)
   const zpet = t.closest("[data-zpet]");
