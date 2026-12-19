@@ -284,9 +284,45 @@ const bezDat = () => obrazovkaStav("offline", "Minie neodpovídá", "Appka se ne
 function hlaskaPrehled() {
   if (offline) return offlineHlaska(" vlevo").replace('class="hlaska', 'data-hlaska class="hlaska');
   if (!M.hlasky.length) return "";
-  // Smaragd 2.3 (review N5): na společném Přehledu jen klidná věta bez techniky; znění hlášek je ve Stavu Minie
-  const t = `Minie má ${M.hlasky.length}\u00a0upozornění pro Vojtu`;
-  return `<a class="hlaska vlevo" href="#minie" data-hlaska>${ik("info")}<span class="na-radek">${esc(t)}</span>${ik("dal")}</a>`;
+  // Smaragd 2.4 (D37): při problému lidská věta s adresátem, --pozor, bez cest a názvů rutin; podrobnosti ve Stavu Minie
+  return `<a class="hlaska pozor vlevo" href="#minie" data-hlaska data-minie>${ik("pozor")}<span class="na-radek">Minie: ${esc(veciProVojtu())}</span>${ik("dal")}</a>`;
+}
+
+const veciProVojtu = (kratce) => { const n = M.hlasky.length;
+  return kratce ? `${mnozne(n, "věc", "věci", "věcí")} pro Vojtu` : `${mnozne(n, "věc potřebuje", "věci potřebují", "věcí potřebuje")} Vojtu`; };
+// Souhrn v hlavičce Přehledu (D37): den · počasí · stav Minie. Ustupuje počasí, stav Minie zůstává.
+function souhrnPrehled() {
+  const minie = offline ? "" : M.hlasky.length ? (offline ? ` · ${veciProVojtu(true)}` : "")
+    : ` · <span class="tecka" aria-hidden="true"></span>Minie běží`;
+  const zbytek = offline && M.hlasky.length ? ` · ${esc(veciProVojtu(true))}` : "";
+  return `<span data-souhrn-zaklad>${esc(M.souhrn)}</span><span data-souhrn-minie>${minie}${zbytek}</span>`;
+}
+// Karta Nákup (D34): Rohlík a Do obchodu, nejvýš 2 řádky, obojí vede do Nákupů
+function kartaNakup() {
+  if (nacitani) return "";
+  const ro = rohlikText(), n = M.pocetNakupy || 0, r = [];
+  if (ro) r.push(`<a class="radek" href="#nakupy"><span class="na-radek"><b>Rohlík</b> · ${esc(ro.hlavni)}${ro.dulezite && ro.pod ? ` · ${esc(ro.pod)}` : ""}</span>${ik("dal")}</a>`);
+  if (n) r.push(`<a class="radek" href="#nakupy"><span class="na-radek"><b>Do obchodu</b> · ${esc(mnozne(n, "položka", "položky", "položek"))}</span>${ik("dal")}</a>`);
+  if (!r.length) return "";
+  return `<section class="karta" data-karta-nakup><h2>${ik("nakupy")}Nákup</h2>${r.join("")}</section>`;
+}
+// Dílna (D34): technika na konci Přehledu; řádek Stavu Minie nese upozornění a limity
+function stavMinieKratce() {
+  if (nacitani || !D) return "";
+  const lim = D.limity, t = tempo(), c = [];
+  c.push(M.hlasky.length ? mnozne(M.hlasky.length, "upozornění", "upozornění", "upozornění") : "✓ vše běží");
+  if (lim && lim.pet_hodin_zbyva != null) c.push(`5h ${N(100 - lim.pet_hodin_zbyva)}${NB}%`);
+  if (lim && lim.tyden_zbyva != null) c.push(`týden ${N(100 - lim.tyden_zbyva)}${NB}%${t ? (t.ok ? " (stíháme)" : " (nestíháme)") : ""}`);
+  return c.join(" · ");
+}
+const DILNA = [["Stav Minie", "rutiny", "#minie"], ["Továrna", "hra", "#projekt/tovarna-plan"], ["Týmy a agenti", "projekty", "#projekt/tymy"], ["Design systém", "upravit", "#projekt/design-system"]];
+function dilna() {
+  const a = DILNA.map(([n, i, u]) => {
+    const st = n === "Stav Minie" ? stavMinieKratce() : n === "Továrna" ? "kdy co uděláme" : stavDlazdice(n);
+    return `<a href="${u}"${st ? ` aria-label="${n}, ${esc(st)}"` : ""}>${ik(i)}<b class="na-radek">${n}</b>${st ? `<span>${esc(st)}</span>` : ""}</a>`;
+  });
+  return `<h2 class="oddil">Dílna</h2><div class="mrizka" data-dilna><nav class="dlazdice male" aria-label="Dílna">${a.slice(0, 2).join("")}</nav>`
+    + `<nav class="dlazdice male" aria-label="Dílna, další">${a.slice(2).join("")}</nav></div>`;
 }
 
 // Rohlík (rozbor Výzkumu 19. 12., bod 4): data píše relace Rohlík do stav/rohlik-domov.json
@@ -318,8 +354,6 @@ function kartaDnes() {
     const kam = M.doma.dnes.length ? "#ukoly-dnes" : ak.length ? "#ukoly-kalendar" : "#souteze";
     h += `<a class="radek" href="${kam}" data-plny><span class="na-radek"><b>${dd.length} dnes</b> · ${esc(dd.map((x) => (x.cas ? x.cas + " " : "") + x.text).join(", "))}</span>${ik("dal")}</a>`;
   }
-  const ro = rohlikText();
-  if (ro && ro.dulezite) h += `<a class="radek" href="#nakupy" data-plny><span class="na-radek"><b>Rohlík: ${esc(ro.hlavni)}</b>${ro.pod ? " · " + esc(ro.pod) : ""}</span>${ik("dal")}</a>`;
   if (pr.length) h += `<a class="radek prosle" href="#ukoly-proslo" data-plny><span class="na-radek"><b>${pr.length} po termínu</b> · ${esc(pr.map((x) => x.text).join(", "))}</span>${ik("dal")}</a>`;
   if (!h) h = '<p class="slabe">Dnes nic. Užij si to.</p>';
   else { // krok 1 ustupování: obojí do 1 řádku, zapne se jen když se dlaždice nevejdou
@@ -354,8 +388,7 @@ function ukolRadek(u, kratky) {
 
 const DLAZDICE = [["Knihy", "dokument", "#projekt/knizni-nakupy", "knihy"], ["Soutěže", "soutez", "#souteze", "souteze"],
   ["LEGO", "cena", "#projekt/lego-hlidac"], ["Rodokmen", "rodokmen", "#projekt/rodokmen"],
-  ["Budovy", "domacnost", "#projekt/dum-puchlovice"], ["Design systém", "upravit", "#projekt/design-system"],
-  ["Týmy a agenti", "projekty", "#projekt/tymy"], ["Všechny", "dal", "#projekty"]]; // Týmy a agenti: Vojta 19. 12. „vlastní kartu na homepagi“
+  ["Budovy", "domacnost", "#projekt/dum-puchlovice"], ["Všechny", "dal", "#projekty"]]; // Smaragd 2.4 (D34): Design systém a Týmy jsou v Dílně
 // Hry na Přehledu (Vojta 18. 12.: „hry jako karty na homepage pro rychlý přístup“); otevírají se v rámečku s tlačítkem Zpět
 const HRY = [["Mirasky", "hra", "tovarna/mirasky-hra", "hvězdy před spaním"], ["Catlight", "kocka", "tovarna/catlight", "Blues běží domů"]];
 function hry() {
@@ -390,11 +423,12 @@ function dlazdice() {
 }
 
 function obrazovkaPrehled() {
-  const pod = nacitani ? '<span class="kostra kratka"></span>' : esc(M.souhrn);
+  const pod = nacitani ? '<span class="kostra kratka"></span>' : souhrnPrehled();
   const hl = nacitani ? "" : hlaskaPrehled();
-  // Smaragd 2.3 (Vojta 19. 12., review N6): „Pro Vojtu“ jen v Úkolech, Přehled je společný
+  // Smaragd 2.4 (D34, Vojta 19. 12.): Dnes → Nákup → Projekty → Hry → Dílna; technika jen v Dílně, nahoře jen stav (D37)
+  const nk = kartaNakup();
   return hlavicka("Přehled", pod, { obnovit: true }) + (hl ? vlevo(hl) : "")
-    + `<div class="mrizka">${kartaDnes()}</div>` + hry() + `<h2 class="oddil">Projekty</h2>` + dlazdice();
+    + `<div class="mrizka">${kartaDnes()}${nk}</div>` + `<h2 class="oddil">Projekty</h2>` + dlazdice() + hry() + dilna();
 }
 
 // Přehled ustupuje podle Smaragdu 1.3/1.10, měří začátek první karty projektů proti horní hraně lišty (ne podle velikosti okna)
@@ -404,7 +438,9 @@ function ustup() {
   // vrátit na krok 0
   if (karta) { $$("[data-plny]", karta).forEach((a) => (a.hidden = false)); if (k1) k1.hidden = true; }
   if (hl) hl.closest(".mrizka").hidden = false;
-  if (sh && sh.dataset.text) sh.textContent = sh.dataset.text;
+  const shZ = sh && $("[data-souhrn-zaklad]", sh), shM = sh && $("[data-souhrn-minie]", sh);
+  if (shZ) { shZ.dataset.text = shZ.dataset.text || shZ.textContent; shZ.textContent = shZ.dataset.text; }
+  if (shM) { shM.dataset.html = shM.dataset.html ?? shM.innerHTML; shM.innerHTML = shM.dataset.html; }
   const dl = $("[data-dlazdice]", o), lis = $(".lista");
   const mez = () => (P.get("rozpocet") ? +P.get("rozpocet") : innerWidth < 840 ? lis.getBoundingClientRect().top - 24 : innerHeight);
   // Smaragd 1.10 (D29): projekty jsou velké karty a Přehled se roluje; na první obrazovce stačí začátek první karty (48 px)
@@ -414,15 +450,11 @@ function ustup() {
   if (venku() && k1) { $$("[data-plny]", karta).forEach((a) => (a.hidden = true)); k1.hidden = false; krok = 1; }
   if (venku() && hl) {
     hl.closest(".mrizka").hidden = true; krok = 2;
-    const n = M.hlasky.length;
-    if (sh && (n || offline)) { // offline hláška ustoupí stejně, souhrn pak dostane „· offline“
-      sh.dataset.text = sh.dataset.text || sh.textContent;
-      const co = offline ? "offline" : mnozne(n, "upozornění", "upozornění", "upozornění");
-      sh.textContent += ` · ${co}`;
-      // nevejde se: počasí ustoupí, upozornění zůstane (jinak by na Přehledu nebylo vidět vůbec)
-      if (sh.scrollWidth > sh.clientWidth + 1) sh.textContent = `${sh.dataset.text.split(" · ")[0]} · ${co}`;
-    }
+    // hláška ustoupí do souhrnu: „· offline“ nebo „· 1 věc pro Vojtu“ (D37)
+    if (shM && (offline || M.hlasky.length)) shM.textContent = [offline ? "offline" : "", M.hlasky.length ? veciProVojtu(true) : ""].filter(Boolean).map((x) => ` · ${x}`).join("");
   }
+  // nevejde se: počasí ustoupí, stav Minie zůstane
+  if (shZ && sh.scrollWidth > sh.clientWidth + 1) shZ.textContent = shZ.dataset.text.split(" · ")[0];
   document.body.dataset.krok = krok;
   document.body.dataset.dlazdiceDole = Math.round(dole());
 }
@@ -851,11 +883,6 @@ function tempo() {
   const uplynulo = Math.round(100 * (1 - zbyva / tyden)), spotreba = Math.round(l.tyden);
   return { uplynulo, spotreba, ok: spotreba <= uplynulo + 5 };
 }
-function tempoRadek() {
-  const t = tempo(); if (!t) return "";
-  return `<div class="radek"><span>Tempo týdne</span><span class="vpravo"><span class="stitek ${t.ok ? "ok" : "pozor"}"><span class="tecka"></span>${t.ok ? "stíháme" : "rychleji, než ubývá týden"}</span></span></div>`
-    + `<p class="slabe">Z týdne uplynulo ${N(t.uplynulo)}${NB}%, spotřebovali jsme ${N(t.spotreba)}${NB}%.</p>`;
-}
 function obrazovkaMinie() {
   let telo;
   if (nacitani) telo = kostraKarta("Stav", "rutiny", 2);
@@ -868,9 +895,17 @@ function obrazovkaMinie() {
       : `<div class="hlaska pozor" role="status">${ik("pozor")}<span>${mnozne(n, "upozornění", "upozornění", "upozornění")} · ${rut} · kontrola ${kontrola}</span></div>`;
     const upoz = n ? `<section class="karta"><h2>${ik("pozor")}Co potřebuje pozornost</h2>${M.hlasky.map((t) => `<div class="radek"><span>${odkazy(t)}</span></div>`).join("")}</section>` : "";
     const lim = D.limity; // nepovinné pole: bez něj se nevykreslí nic, ani nadpis
-    const limity = lim && typeof lim === "object" && lim.pet_hodin_zbyva != null
-      ? `<section class="karta"><h2>${ik("info")}Limity Claude</h2><div class="radek"><span>5 h</span><span class="vpravo">zbývá ${N(lim.pet_hodin_zbyva)}${NB}%${lim.pet_hodin_do ? ` (do ${esc(lim.pet_hodin_do)})` : ""}</span></div>`
-        + (lim.tyden_zbyva != null ? `<div class="radek"><span>Týden</span><span class="vpravo">zbývá ${N(lim.tyden_zbyva)}${NB}%</span></div>` : "") + tempoRadek() + "</section>" : "";
+    // Smaragd 2.4 (D38): stejná komponenta .rozpocet jako Roadmapa, jedno pásmo, čára tempa, pod tím 5h okno
+    const limity = lim && typeof lim === "object" && lim.pet_hodin_zbyva != null ? (() => {
+      const t = tempo(), tyd = lim.tyden_zbyva != null ? 100 - lim.tyden_zbyva : null, okno = 100 - lim.pet_hodin_zbyva;
+      const veta = tyd == null ? "" : `<p class="souhrn"><b>Týden ${N(tyd)}${NB}%</b>${t ? (t.ok ? " · stíháme" : ` · <span class="stitek pozor">nestíháme, čas ${N(t.uplynulo)}${NB}%</span>`) : ""}</p>`
+        + `<div class="pruh-tyden" aria-hidden="true"><span class="utraceno" data-pasmo="projekty" style="--p:${tyd}"></span>`
+        + (t ? `<i class="tempo" style="--tempo:${t.uplynulo}"${t.uplynulo > 85 ? ' data-kraj="konec"' : ""} data-popisek="čas ${t.uplynulo}${NB}%"></i>` : "") + "</div>";
+      const doK = lim.pet_hodin_do ? ` do ${esc(lim.pet_hodin_do)}` : "";
+      return `<section class="karta"><h2>${ik("rutiny")}Limity Claude</h2><div class="rozpocet">${veta}`
+        + `<p class="souhrn">5h okno · zbývá ${N(lim.pet_hodin_zbyva)}${NB}%${doK}</p>`
+        + `<div class="pruh-okno${okno >= 90 ? " plne" : ""}" role="img" aria-label="5h okno: použito ${okno} %, zbývá ${lim.pet_hodin_zbyva} %${doK}"><span style="--p:${okno}"></span></div></div></section>`;
+    })() : "";
     // Místo „běží“ výsledek posledního běhu (rozbor Výzkumu 19. 12., bod 2): „dnes 5:09“, „selhala 0:15“, „neproběhla“
     const dnesIso = (() => { const t = new Date(); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`; })();
     const kdyBeh = (iso) => (String(iso).slice(0, 10) === dnesIso ? "dnes " : denZ(iso) + " ") + casZ(iso);
