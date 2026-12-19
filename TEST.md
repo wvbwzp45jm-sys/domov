@@ -2,6 +2,86 @@
 
 Nejnovější nahoře. Zapisuje agent tester.
 
+## 19. 12. 2026 · Smaragd 2.4 a Plány
+
+**Výsledek: neprošlo.** Jeden nález blokuje: klepnutí na řádek nepravidelného úkolu v Doma › Opravit odškrtlo úkol místo otevření listu. Zápis do Připomínek se tím spustil a **nebyl vrácen**. Zbytek (navigace, Stav Minie, Plány, přetékání, dotyková plocha) prošel, s kosmetickými a nejasnými nálezy.
+
+Prostředí: ostrý server 127.0.0.1:8765, service worker 0 registrací, cache prázdná, načteno domov-v49. Viewporty 390×844, 320×640, 1280×800, světlý a tmavý režim (tmavý jen u Plánů). Snímky v screenshoty/2026-12-19-24-*.jpg. Na konci desktop.
+
+Poznámka k prostředí (ne appka): po přechodu zpět se emulace 390 jednou sama vrátila na šířku panelu (scrollWidth 846). Po novém nastavení 390 je vše v pořádku.
+
+### Co jsem proklikala
+
+| # | Krok | Výsledek | Poznámka |
+|---|---|---|---|
+| 1 | Přehled: pořadí Dnes, Nákup, Projekty, Hry, Dílna | **prošlo** | Přesně v tomhle pořadí, jak v DOM, tak na obrazovce. |
+| 1 | Karta Nákup: 2 řádky, vedou do Nákupů | **prošlo** | „Rohlík · nic objednaného“ a „Do obchodu · 58 položek“ → #nakupy. Zpět vrací na Přehled. |
+| 1 | Dílna: Stav Minie, Plány, Týmy a agenti, Design systém | **prošlo** | Stav Minie: „1 upozornění · 5h 51 % · týden 87 % (stíháme)“. |
+| 1 | Oranžová hláška „Minie: 1 věc potřebuje Vojtu“ | **prošlo** | Vede do #minie (Stav Minie). |
+| 1 | V Projektech už není Design systém ani Týmy | **prošlo** | Knihy, Soutěže, LEGO, Rodokmen, Budovy, Všechny. |
+| 2 | Stav Minie: Limity Claude, pruh týdne s čárou „čas 97 %“ | **prošlo** | „Týden 87 % · čas 97 % · stíháme“. |
+| 2 | Stav Minie: pruh 5h okna | **prošlo** | „5h okno · zbývá 49 % do 16:30“. |
+| 3 | Úkoly › Doma, klepnutí na TEXT opakovaného úkolu | **prošlo** | Otevřel list: „Opakuje se · odškrtni v Připomínkách“, jen Zavřít, bez zaškrtnutí. Ověřeno u Vyčistit modrý záchod a Vypračkovat pračku. |
+| 3 | Zavřít a systémové Zpět u listu | **prošlo** | Zavřít zavře list, Zpět zavře list a zůstane na Úkoly. |
+| 3 | Klepnutí na TEXT nepravidelného úkolu | **neprošlo, BLOKUJE** | Viz B1. |
+| 4 | Plány: rozpočet týdne (pruh, čára tempa, legenda) | **prošlo** | Použito 86 %, čas 97 %, legenda Před měřením / Továrna / Rodokmen / Volno. |
+| 4 | Plány: Příštích 7 dní (osa s tečkami a bloky) | **prošlo** | Osa 0–24 se správně rozloží. Viz N2. |
+| 4 | Plány oblastí: Továrna → plán → ‹ | **prošlo** | Plán Továrny se otevřel. ‹ vrátil na Plány (#projekt/plany), ne na Přehled. |
+| 5 | Přetékání (scrollWidth = šířka okna) | **prošlo** | 390, 320 i 1280 na Přehledu, Stavu Minie, Plánech i v iframe plánu (288 px při 320). |
+| 5 | Dotykové plochy ≥ 44 px | **prošlo** | Dolní lišta, šipky, řádky, Všechny. Pod 44 px nic v hlavní části ani v iframe Plánů při 320. |
+| 5 | Tmavý režim Plánů | **prošlo, s nálezem** | Kontrast OK. Pásmo týdne přetéká stejně jako ve světlém (N1). |
+| 5 | Konzole | **prošlo, s poznámkou** | Žádná chyba aplikace. Stále se objevuje „An unknown error occurred when fetching the script“ (stejné jako 19. 12. dopoledne). |
+| – | Spot-check /api/prehled | **prošlo** | Soutěže 550 Kč, 1 upozornění, limity a rozpočet odpovídají číslům na stránce. |
+
+### Nálezy
+
+**B1 · blokuje · Úkoly › Doma: klepnutí na řádek nepravidelného úkolu ho odškrtne.**
+- Kroky: Úkoly › Doma, Opravit (2), klepnutí na řádek „Mikrovlnka dvere“ mimo checkbox (vpravo od textu, x 200, y 503 v 390×844). Očekáváno: otevře se list (Hotovo, Odložit, Zavřít), úkol se neodškrtne.
+- Skutečně: úkol se přeškrtl, objevila se hláška „Odškrtnuto · zapíšu do Připomínek. Vrátit“ a po obnovení je pryč z otevřených. Počet zaškrtnutých checkboxů na stránce se zvýšil z 68 na 69. Opakované úkoly se při stejném klepnutí otevřou správně, takže chyba je jen u nepravidelných.
+- Vrácení: Vrátit jsem klepla, ale hláška už byla průhledná (opacity 0), takže klik prošel na obsah. Úkol zůstává odškrtnutý, zápis do Připomínek je pravděpodobně ve frontě. Nic jsem dál neměnila.
+- Potřeba: někdo s přístupem (Vojta nebo Anna) to ověří v Připomínkách a případně vrátí. Opravu udělat neumím a neměla jsem.
+- Snímek: screenshoty/2026-12-19-24-ukoly-nepravidelny-odskrtnut-390.jpg.
+
+**N1 · vadí · Plány (rozpočet týdne): text „Pásma týdne: domácnost 20 % · vy dva 10 % · projekty 70 %“ přetéká přes pruh 5h okna.**
+- Kroky: Přehled › Dílna › Plány, scroll na Rozpočet týdne. Popisek začíná na stejné výšce jako pruh (y 599, výška 8). Ověřeno v DOM (plán je v iframe), v 390 světlém, 390 tmavém i 320.
+- Očekáváno: popisek pod pruhem s mezerou.
+- Snímky: screenshoty/2026-12-19-24-plany-390-pasma-prekryv.jpg, screenshoty/2026-12-19-24-plany-tmavy-390.jpg, screenshoty/2026-12-19-24-plany-320.jpg.
+
+**N2 · kosmetika · Osa „Příštích 7 dní“: popisky hodin se při jednom načtení nakupily vlevo.**
+- Kroky: první načtení Plánů na 390 světlém. Popisky 0, 6, 12 a 18 byly nad sebou u levého okraje, 24 vpravo. Při dalším načtení i na 320 jsou správně rozložené.
+- Nereprodukováno. Pravděpodobně se layout dopočítal až po načtení iframe. Stojí za sledování.
+
+**N3 · nejasné · Plány: čísla se liší mezi rozpočtem a oblastmi.**
+- Rozpočet: Továrna „plán 8 %“, Rodokmen „plán 2 %“.
+- Plány oblastí: Továrna „~57 % týdne“, Rodokmen „~62 % týdne“.
+- Možná jde o různé veličiny (plán rozpočtu vs. skutečný čas AI). Bez popisku to ale vypadá jako rozpor. Ověřit s designem, jestli se má popsat.
+
+**N4 · kosmetika · Přehled, Dílna na 1280: pořadí v mřížce neodpovídá DOM.**
+- Vizuálně: Stav Minie | Týmy a agenti / Plány | Design systém. V DOM: Stav Minie, Plány, Týmy, Design. Tab a čtečky jdou podle DOM.
+- Na 390 je vše v jednom sloupci, pořadí je v pořádku.
+- Snímek: screenshoty/2026-12-19-24-prehled-390.jpg (390 bez tohoto pohledu); pro 1280 jsou zdroje v popisu.
+
+**N5 · nejasné · konzole: „An unknown error occurred when fetching the script“.**
+- Stejná hláška jako ráno. Všechny zdroje vrátily 200, pravděpodobně nástroj prohlížeče, ne appka. Neověřeno.
+
+### Snímky
+
+- screenshoty/2026-12-19-24-prehled-390.jpg (Přehled, 390, uprostřed scrollu)
+- screenshoty/2026-12-19-24-stav-minie-390.jpg (Stav Minie, 390, limity)
+- screenshoty/2026-12-19-24-stav-minie-1280.jpg (Stav Minie, 1280)
+- screenshoty/2026-12-19-24-plany-390-pasma-prekryv.jpg (Plány, 390, N1)
+- screenshoty/2026-12-19-24-plany-tmavy-390.jpg (Plány, tmavý, 390)
+- screenshoty/2026-12-19-24-plany-320.jpg (Plány, 320)
+- screenshoty/2026-12-19-24-ukoly-doma-list-opakovany-390.jpg (list opakovaného úkolu)
+- screenshoty/2026-12-19-24-ukoly-nepravidelny-odskrtnut-390.jpg (B1, stav po omylu)
+
+### Co jsem neudělala
+
+- Neodškrtla jsem nic záměrně. Jediný zápis je B1 (omyl), nevrátila jsem ho.
+- Nepřepisovala jsem data, nic neodložila, nic nepřidala. Plány oblastí jsem otevírala jen přes Plány, s ?test=1 nebo bez něj.
+
+---
+
 ## 19. 12. 2026 · navigace a Stav Minie
 
 **Výsledek: prošlo s nálezy.** Navigace (Zpět, lišta, list zespodu, Zavřít, klepnutí vedle, Escape) i Stav Minie fungují. Jeden nález vadí (text „v Chromu“ na Soutěžích, proti pravidlu „odeslat u počítače“). Ostatní jsou kosmetika nebo nejasné. Ověřeno na 390×844 a 1280×800, cache domov-v45, service worker odregistrován (0 registrací, cache prázdné). Nic nezaškrtnuto, nic neodesláno.
