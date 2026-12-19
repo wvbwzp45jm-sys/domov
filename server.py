@@ -784,6 +784,42 @@ def limity():
         return None
 
 
+# ---------- Roadmapa (data/navrh-limity-roadmapa.md, bod 5; Vojta schválil 19. 12.) ----------
+# Sbírá všechny plány oblastí (data/tovarna-plan.json, data/rodokmen-plan.json, data/plan-*.json včetně
+# plan-pravidelne.json) a stav rozpočtu (stav/rozpocet.json z skripty/rozpocet.py stav). Jen čtení; měnit čas
+# jde dál přes POST /api/plan. Stránka přijde po komponentách od Designu.
+ROADMAPA_POLE = ("id", "faze", "obdobi", "nazev", "kdo", "stav", "kdy", "odhad_ai", "limit", "po", "skutecne_min",
+                 "oblast", "pasmo", "opakovani", "pozn", "zmenil")
+
+
+def roadmapa():
+    import glob
+    data = os.path.join(MINIE, "data")
+    soubory = [os.path.join(data, "tovarna-plan.json"), os.path.join(data, "rodokmen-plan.json")]
+    soubory += sorted(x for x in glob.glob(os.path.join(data, "plan-*.json")) if x not in soubory)
+    plany = []
+    for f in soubory:
+        jmeno = os.path.basename(f)[:-5]
+        oblast = {"tovarna-plan": "tovarna", "rodokmen-plan": "rodokmen"}.get(jmeno, jmeno[5:] if jmeno.startswith("plan-") else jmeno)
+        try:
+            if os.path.getsize(f) > 2_000_000:
+                raise ValueError("velký")
+            with open(f, encoding="utf-8") as h:
+                d = json.load(h)
+        except (OSError, ValueError):
+            plany.append({"soubor": jmeno, "oblast": oblast, "chyba": True, "polozky": []})
+            continue
+        polozky = []
+        for x in d.get("polozky", []) if isinstance(d, dict) else []:
+            if isinstance(x, dict) and x.get("id"):
+                y = {k: x[k] for k in ROADMAPA_POLE if k in x}
+                y.setdefault("oblast", oblast)
+                polozky.append(y)
+        plany.append({"soubor": jmeno, "oblast": oblast, "aktualizace": d.get("aktualizace"), "polozky": polozky})
+    rozpocet = _json_soubor("stav/rozpocet.json", 500_000) or None
+    return {"ted": datetime.datetime.now().isoformat(timespec="minutes"), "plany": plany, "rozpocet": rozpocet}
+
+
 def rohlik():
     """Rohlík pro Domov (rozbor Výzkumu 19. 12., bod 4): stav/rohlik-domov.json píše relace Rohlík (skripty/rohlik_domov.py).
     Jen bezpečná pole, bez cen a adresy. Starší než 4 dny nebo neplatný = None, appka řádek skryje."""
@@ -1229,6 +1265,8 @@ class Obsluha(http.server.SimpleHTTPRequestHandler):
             return self.json(plan_nacti(soubor)) if soubor else self.send_error(404)
         if cesta == "/api/tymy":
             return self.json(tymy())
+        if cesta == "/api/roadmapa":
+            return self.json(roadmapa())
         if cesta == "/api/knihy":
             return self.json(knihy_nacti())
         if cesta.startswith("/design-system/"):
