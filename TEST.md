@@ -2,6 +2,58 @@
 
 Nejnovější nahoře. Zapisuje agent tester.
 
+## 19. 12. 2026 · navigace a Stav Minie
+
+**Výsledek: prošlo s nálezy.** Navigace (Zpět, lišta, list zespodu, Zavřít, klepnutí vedle, Escape) i Stav Minie fungují. Jeden nález vadí (text „v Chromu“ na Soutěžích, proti pravidlu „odeslat u počítače“). Ostatní jsou kosmetika nebo nejasné. Ověřeno na 390×844 a 1280×800, cache domov-v45, service worker odregistrován (0 registrací, cache prázdné). Nic nezaškrtnuto, nic neodesláno.
+
+### Co jsem proklikala
+
+| # | Krok | Výsledek | Poznámka |
+|---|---|---|---|
+| 1 | Přehled, odroluj na 600 px → Soutěže → šipka ‹ vlevo nahoře | **prošlo** | Zpět na #prehled, scrollY 600 zachováno, lišta svítí na Přehledu (aria-current). Ověřeno na 390 i dříve na 375. |
+| 2 | Projekty → Majetek → systémové Zpět | **prošlo** | 1. Zpět: #projekty, lišta na Projektech. 2. Zpět: #prehled, po 1,5 s stabilní, žádné přeskakování tam a zpět. |
+| 3 | Soutěže → list zespodu → systémové Zpět | **prošlo** | List se zavřel, #souteze zůstal. |
+| 3 | Zavřít / klepnutí nad listem / Escape | **prošlo** | Všechny tři zavřou list a obrazovka zůstane. |
+| 4 | Stav Minie: rutiny s posledním během | **prošlo** | Např. „dnes 11:15“, „14. 12. 4:02“, „18. 12. 22:11“. Trvalé služby (Web Dějin domu, Appka Domov, Home Assistant, Trezor) mají „běží“. |
+| 4 | Nadpisy skupin | **prošlo** | „Úlohy Minie (14) · vše v pořádku“, „Rutiny Macu (13) · vše v pořádku“. |
+| 4 | Karta Limity Claude | **prošlo** | „5 h zbývá 71 % (do 16:30)“, „Týden zbývá 16 %“. |
+| 4 | Upozornění bez cest | **prošlo** | Na stránce není žádné „stav/“, „.txt“ ani absolutní cesta. Je tam jedno upozornění (záloha GitHub). |
+| 4 | Lidské názvy rutin | **prošlo, s poznámkou** | Žádné „dejiny-web“ ani „zaloha“. Jen „Test exportu po startu“ působí jako testovací zbytek (viz N3). |
+| 5 | „odeslat u počítače“ v řádcích Soutěží | **prošlo** | Tři řádky mají „odeslat u počítače“. |
+| 5 | „Chrom“ nikde | **neprošlo** | Viz N1. |
+| 6 | Plán Továrny (?test=1) → list úkolu → systémové Zpět | **prošlo** | List Ikona aplikace se zavřel, stránka zůstala na ?test=1. |
+| 7 | Přetékání (scrollWidth = šířka okna) | **prošlo** | 390 na Přehledu, Soutěžích, Stavu Minie i Plánu. 1280 na Stavu Minie. Žádný prvek mimo okno. |
+| 7 | Dotykové plochy pod 44 px | **prošlo** | Na Stavu Minie nic menšího. |
+| 7 | Konzole | **prošlo, s poznámkou** | Žádná chyba v aplikaci. Na načtení se objevila hláška „An unknown error occurred when fetching the script“, ale všechny zdroje vrátily 200 (viz N4). |
+
+### Nálezy
+
+**N1 · vadí · Soutěže: „Chrom“ v textu.** Kroky: Přehled → Soutěže. Banner nahoře říká „k odkliknutí 6 v Chromu“. Otevřený list u Prima Vánoční cesta 20 říká „Předvyplněná karta v Chromu, zkontroluj a klikni Odeslat.“ Očekáváno: nikde „Chrom“, jen „u počítače“ (jak je v řádcích). Skutečně: „Chromu“ ve dvou místech. Snímek: screenshoty/2026-12-19-nav-souteze-chrom-390.jpg.
+
+**N2 · nejasné · Plán Továrny: klepnutí na řádek „Redesign listů“ v Teď běží list neotevřelo.** Kroky: ?test=1 → klepnutí na úkol v sekci Teď běží (y 224). Skutečně: nic. Řádek „Ikona aplikace“ v Dnes a v noci list otevřel. Možná úmysl (běžící úkol nejde otevřít), ověřit s designem.
+
+**N3 · kosmetika · Stav Minie: „Test exportu po startu“ v Rutinách Macu.** Název působí jako testovací zbytek. Má se schovat, nebo přejmenovat, pokud je to stále rutina.
+
+**N4 · nejasné · konzole: „An unknown error occurred when fetching the script“.** Objevilo se u načtení a při přechodu. Všechny zdroje (app.js, app.css, tokeny, komponenty, /api/prehled) vrátily 200. Pravděpodobně nástroj prohlížeče, ne appka. Neověřeno.
+
+**N5 · nejasné · přímé otevření #minie.** Jednou jsem z Plán Továrny navigovala na http://127.0.0.1:8765/#minie a skončila jsem na Přehledu. Při dalším načtení už se Stav Minie otevřel správně. Nereprodukováno, ale stojí za sledování.
+
+**N6 · kosmetika · „Přehled úloh pro Domov“ ukazuje „právě běží“ místo posledního běhu.** Je to rutina co 3 hodiny. Pokud v tu chvíli opravdu běžela, je to v pořádku. Jinak ji lze poslat na poslední běh.
+
+### Snímky
+
+- screenshoty/2026-12-19-nav-souteze-chrom-390.jpg (Soutěže, list s „v Chromu“, 390)
+- screenshoty/2026-12-19-nav-stav-minie-390.jpg (Stav Minie, 390, rutiny rozbalené)
+- screenshoty/2026-12-19-nav-stav-minie-1280.jpg (Stav Minie, 1280)
+
+### Poznámky k testu
+
+- Omylem jsem jednou klepla na řádek ShowTime v Soutěžích. Otevřel se list a zavřela jsem ho tlačítkem Zavřít, bez zaškrtnutí. Nic se nezměnilo.
+- Viewport jsem nastavila na 390×844 (ne 375×812 jako první). Kroky 1–2 jsem proklikala na obou šířkách.
+- Na konci je zpět desktop.
+
+---
+
 ## 19. 12. 2026 · Plán Továrny v2 (390×844 a 320×640, světlý i tmavý režim)
 
 **Výsledek: prošlo s nálezy.** Všechny klepací ovládání (list, volby času, Den a Hodina, Uložit, Bez času, Zavřít, Zpět v toastu, Escape, klepnutí vedle) fungují na ?test=1. Žádný nález nebrání použití. Nic nepřetéká (scrollWidth = šířka okna ve 390 i 320), dotykové plochy jsou ≥ 44 px, nejmenší text 14 px. Testovala jsem jen `http://127.0.0.1:8765/projekty/tovarna-plan/?test=1`, skutečný plán jsem neotevřela.

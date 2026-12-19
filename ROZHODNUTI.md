@@ -17,3 +17,5 @@
 | 2026-12-19 | Vojta (přes Továrnu) | Plán Továrny: /projekty/tovarna-plan/, GET/POST /api/plan mění jen kdy (plan/ceka), zmenil=Vojta, zámek a tmp+replace | „chci nastavit hodinu, datum a den“ |
 | 2026-12-19 | Vojta | Karta Týmy a agenti na Přehledu | „vlastní kartu na homepagi“ |
 | 2026-12-19 | Vojta | Projekty jako velké karty (stejné jako na Přehledu), ne výpis řádků | „nechci jen výpis“ |
+
+- 19. 12. 2026: Knihy, bod 5 rozboru Výzkumu: Vojta chce peníze nahoře rozbalené jako dřív a „Prodat“ až dole. Oddělení skutečně/odhad nahoře nechce (relace Knihy, commit 96a0e56). Dlaždice dál ukazuje Nalezeno, sedí s výchozím filtrem.

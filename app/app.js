@@ -289,6 +289,21 @@ function hlaskaPrehled() {
   return `<a class="hlaska vlevo" href="#minie" data-hlaska>${ik("info")}<span class="na-radek">${esc(t)}</span>${ik("dal")}</a>`;
 }
 
+// Rohlík (rozbor Výzkumu 19. 12., bod 4): data píše relace Rohlík do stav/rohlik-domov.json
+function rohlikText() {
+  const r = D && D.rohlik; if (!r || typeof r !== "object") return null;
+  const dny = ["ne", "po", "út", "st", "čt", "pá", "so"], kdy = () => {
+    if (!r.od) return "";
+    const d = new Date(r.od), dnes = new Date(), z = new Date(); z.setDate(dnes.getDate() + 1);
+    const den = d.toDateString() === dnes.toDateString() ? "dnes" : d.toDateString() === z.toDateString() ? "zítra" : `${dny[d.getDay()]} ${d.getDate()}. ${d.getMonth() + 1}.`;
+    return `${den} ${casZ(r.od)}${r.do ? "–" + casZ(r.do) : ""}`;
+  };
+  const pol = r.polozek ? mnozne(r.polozek, "položka", "položky", "položek") : "";
+  if (r.stav === "objednano") return { hlavni: `přijede ${kdy() || "brzy"}`, pod: pol, dulezite: true };
+  if (r.stav === "kosik") return { hlavni: "košík je připravený", pod: [pol, "objednávku odešlete v appce Rohlík"].filter(Boolean).join(" · "), dulezite: true };
+  if (r.stav === "doruceno") return { hlavni: "doručeno", pod: r.pozn, dulezite: false };
+  return { hlavni: "nic objednaného", pod: r.pozn, dulezite: false };
+}
 function kartaDnes() {
   if (nacitani) return kostraKarta("Dnes", "dnes", 2);
   if (M.chyby.has("pripominky")) return karta_chyba("dnes", "Dnes", "Připomínky se nenačetly, ostatní je v pořádku");
@@ -303,6 +318,8 @@ function kartaDnes() {
     const kam = M.doma.dnes.length ? "#ukoly-dnes" : ak.length ? "#ukoly-kalendar" : "#souteze";
     h += `<a class="radek" href="${kam}" data-plny><span class="na-radek"><b>${dd.length} dnes</b> · ${esc(dd.map((x) => (x.cas ? x.cas + " " : "") + x.text).join(", "))}</span>${ik("dal")}</a>`;
   }
+  const ro = rohlikText();
+  if (ro && ro.dulezite) h += `<a class="radek" href="#nakupy" data-plny><span class="na-radek"><b>Rohlík: ${esc(ro.hlavni)}</b>${ro.pod ? " · " + esc(ro.pod) : ""}</span>${ik("dal")}</a>`;
   if (pr.length) h += `<a class="radek prosle" href="#ukoly-proslo" data-plny><span class="na-radek"><b>${pr.length} po termínu</b> · ${esc(pr.map((x) => x.text).join(", "))}</span>${ik("dal")}</a>`;
   if (!h) h = '<p class="slabe">Dnes nic. Užij si to.</p>';
   else { // krok 1 ustupování: obojí do 1 řádku, zapne se jen když se dlaždice nevejdou
@@ -316,7 +333,8 @@ function kartaDnes() {
 // Holá adresa se ukáže jako doména (jako ve starém Domově), takže dlouhé adresy nepřetečou (F7).
 const ODKAZ = /\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)|https?:\/\/[^\s<>()"]+/g;
 function odkazy(t0, text = esc) {
-  const t = String(t0 ?? ""); let out = "", i = 0;
+  // Cesty k souborům („(stav/kontrola-zaloha-minie.txt)“) jsou pro lidi žargon, v textu je vynecháme (rozbor Výzkumu, bod 12)
+  const t = String(t0 ?? "").replace(/\s*\((?:stav|data|logy|skripty)\/[^)\s]+\)/g, ""); let out = "", i = 0;
   for (const m of t.matchAll(ODKAZ)) {
     let url = m[2] || m[0], popis = m[1], konec = "";
     if (!m[2]) { konec = (/[.,;:!?]+$/.exec(url) || [""])[0]; url = url.slice(0, url.length - konec.length); popis = url.replace(/^https?:\/\/(www\.)?/, "").replace(/[/?#].*$/, ""); }
@@ -543,7 +561,9 @@ function obrazovkaNakupy() {
       + skupinaPridane() + skCteni(n.proslo, "Po termínu", "nakupy-proslo", true) + skCteni(n.termin, "S termínem", "nakupy-termin") + skCteni(n.bez, "Bez termínu", "nakupy-bez")
       + '</div><div class="mrizka" data-nic hidden><div class="karta vlevo"><div class="prazdne" role="status"><b>Nic takového v seznamu není.</b>Zkus jiné slovo.</div></div></div>';
   }
-  return hlavicka("Nákupy", pod) + offlineBlok() + telo;
+  const ro = !nacitani && rohlikText();
+  const kRo = ro ? `<div class="mrizka"><section class="karta"><h2>${ik("nakupy")}Rohlík</h2><div class="radek"><span>${esc(velke(ro.hlavni))}${ro.pod ? `<span class="slabe"> · ${esc(ro.pod)}</span>` : ""}</span></div></section></div>` : "";
+  return hlavicka("Nákupy", pod) + offlineBlok() + kRo + telo;
 }
 function filtruj() {
   const o = $('[data-obrazovka="nakupy"]'), pole = $("[data-hledat]", o); if (!pole) return;
@@ -611,7 +631,7 @@ function mdJednoduse(t) {
 // Odesláno / Vynechat / Uplatněno jde přes POST /api/souteze do data/souteze-hlaseni.jsonl, do trackeru to přepíše relace.
 const SOUT_MISTNI = new Map(); // `${id}|${kdo}` → {stav, t}: nahlášeno z tohoto zařízení, dokud to nepotvrdí /api/prehled
 const OSLOVENI = { A: "Aničko", V: "Vojto" };
-const TYP_UKONU = { email: "e-mailem", chrome: "v Chromu na Macu", odkaz: "na webu" };
+const TYP_UKONU = { email: "e-mailem", chrome: "odeslat u počítače", odkaz: "na webu" };
 const ISO_CAS = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/;
 const skrytoMistne = (id, kdo) => { const x = SOUT_MISTNI.get(`${id}|${kdo}`); return !!x && x.stav !== "vratit"; };
 function pripravSouteze(d, m) {
@@ -704,7 +724,7 @@ function listUkonu(x, k) {
       + `<div class="tlacitka"><a class="tlacitko hlavni" href="${esc(mailto)}">Napsat e-mail</a></div>`
       // Anička posílá ze svého Gmailu, soutěžní účet vbruk je Vojtův (FEATURY 3.6, Kritik)
       + `<p class="slabe">${k === "A" ? "Odešli ze svého Gmailu." : "Odešli ze soutěžního Gmailu."}</p>`;
-  } else if (x.typ === "chrome") h += "<p>Karta čeká v Chromu na Macu, odklikni ji u Macu nebo přes Sdílení obrazovky.</p>";
+  } else if (x.typ === "chrome") h += "<p>Soutěž je připravená na počítači doma, stačí ji tam odeslat. Z mobilu to nejde.</p>";
   else if (/^https?:\/\//.test(x.odkaz || "")) h += `<div class="tlacitka"><a class="tlacitko" href="${esc(x.odkaz)}" target="_blank" rel="noopener noreferrer">Otevřít soutěž</a></div>`;
   const vyp = offline ? " disabled" : "";
   return h + `<label class="ukol"><input type="checkbox" data-sout-stav="odeslano"${vyp}><span>Odesláno</span></label>`

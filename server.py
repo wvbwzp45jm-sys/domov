@@ -784,6 +784,24 @@ def limity():
         return None
 
 
+def rohlik():
+    """Rohlík pro Domov (rozbor Výzkumu 19. 12., bod 4): stav/rohlik-domov.json píše relace Rohlík (skripty/rohlik_domov.py).
+    Jen bezpečná pole, bez cen a adresy. Starší než 4 dny nebo neplatný = None, appka řádek skryje."""
+    try:
+        with open(os.path.join(MINIE, "stav", "rohlik-domov.json"), encoding="utf-8") as f:
+            d = json.load(f)
+        cas = _cas(d.get("cas"))
+        if not cas or datetime.datetime.now(cas.tzinfo) - cas > datetime.timedelta(days=4):
+            return None
+        stav = d.get("stav") if d.get("stav") in ("kosik", "objednano", "doruceno", "nic") else None
+        if not stav:
+            return None
+        return {"cas": _iso(cas), "stav": stav, "od": _iso(_cas(d.get("doruceni_od"))), "do": _iso(_cas(d.get("doruceni_do"))),
+                "polozek": int(d.get("polozek") or 0), "pozn": str(d.get("pozn") or "")[:200]}
+    except (OSError, ValueError, TypeError, AttributeError):
+        return None
+
+
 def kalendar_tyden():
     """Featura 4: akce ze společného kalendáře STALKING 1.0 na 7 dní (stav/kalendar-tyden.json, zapisuje
     ranní souhrn přes konektor). Chybějící nebo neplatný soubor = None. Jen bezpečná pole, nic navíc."""
@@ -973,6 +991,7 @@ def prehled():
         "export_cas": (cti("stav/export-domaci.cas") or "").strip() or None,
         "projekty": [{"slozka": k, "nazev": v, "pocet": pocet_projektu(k)} for k, v in PROJEKTY.items()
                      if os.path.isfile(os.path.join(koren_projektu(k), "index.html"))],
+        "rohlik": rohlik(),  # nepovinné; None = karta Rohlíku se skryje
         "limity": limity(),  # nepovinné (nový Domov A); None = řádek limitů se skryje
         # Featura 1 (nepovinné): čas exportu Připomínek, fronta zápisu a jestli appka smí odškrtávat.
         # Bez nainstalované rutiny a bez úspěšného ověření id (rutina při 1. běhu) appka ukazuje Připomínky jen ke čtení jako dřív.
