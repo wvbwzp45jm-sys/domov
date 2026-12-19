@@ -483,7 +483,7 @@ function radekPripominka(p, prosle) {
   const al = [nazev, prosle ? "po termínu" : "", kdy, p.zapisuji ? "zapisuji" : "", p.zamceno ? "opakovaná, odškrtni v Připomínkách" : p.id ? "" : p.kalendar ? "z kalendáře" : "jen ke čtení"].filter(Boolean).join(", ");
   const vyp = !p.id ? ` disabled data-vypnuto="${p.kalendar ? "kalendar" : "bez-id"}"` : p.zamceno ? ' disabled data-vypnuto="opakovana"' : offline ? ' disabled data-vypnuto="offline"' : "";
   return `<label class="ukol"><input type="checkbox"${p.id ? ` data-pripominka="${esc(p.id)}"` : ""}${vyp} aria-label="${esc(al)}">`
-    + `<span class="na-dva-radky">${esc(nazev)}${kdy ? `<span class="slabe"> · ${esc(kdy)}</span>` : ""}${stitek}</span></label>`;
+    + `<span class="na-dva-radky"${p.id ? ` role="button" tabindex="0" data-akce-ukolu="${esc(p.id)}" aria-haspopup="dialog" aria-label="${esc(nazev)}: odložit nebo hotovo"` : ""}>${esc(nazev)}${kdy ? `<span class="slabe"> · ${esc(kdy)}</span>` : ""}${stitek}</span></label>`;
 }
 // Popisek pod nadpisem (FEATURY 1.3): čas exportu, čekající změny, nebo varování, že se export neobnovuje (starší než 1 h).
 function popisekPripominek(zacatek = "Ze sdílených Připomínek") {
@@ -1076,6 +1076,56 @@ async function vratitPripominku(p) {
     vykresli(); toast("Vráceno · zapíšu do Připomínek."); nacti();
   } catch (e) { toast("Nepodařilo se vrátit, zkus to znovu.", "chyba"); }
 }
+// ---------- Smaragd 2.4 (D33): Odložit a Vrátit. Klepnutí na text úkolu otevře list zespodu. ----------
+const p2c = (n) => String(n).padStart(2, "0");
+const isoMin = (d) => `${d.getFullYear()}-${p2c(d.getMonth() + 1)}-${p2c(d.getDate())}T${p2c(d.getHours())}:${p2c(d.getMinutes())}`;
+const kdyKratce = (d) => `${DNY[d.getDay()]} ${d.getDate()}. ${d.getMonth() + 1}. ${d.getHours()}:${p2c(d.getMinutes())}`;
+let AKCE_U = null;
+function otevriAkceUkolu(id) {
+  const p = M.pol && M.pol.get(id); if (!p) return;
+  AKCE_U = p;
+  const zitra = new Date(); zitra.setDate(zitra.getDate() + 1); zitra.setHours(8, 0, 0, 0);
+  const tyden = new Date(); tyden.setDate(tyden.getDate() + 7); tyden.setHours(8, 0, 0, 0);
+  const smi = D.pripominky_odlozit === true && !p.zamceno && !offline;
+  const volba = (ikona, nazev, kdy, attr) => `<button type="button" class="radek" ${attr}>${ik(ikona)}<span class="na-radek">${nazev}</span>${kdy ? `<span class="vpravo">${esc(kdy)}</span>` : ""}</button>`;
+  let h = `<h2 id="list-nadpis" class="na-dva-radky">${esc((p.nad ? `${p.nad} › ` : "") + p.text)}</h2>`;
+  if (smi) h += volba("kalendar", "Zítra ráno", kdyKratce(zitra), `data-odlozit="${isoMin(zitra)}"`) + volba("kalendar", "Za týden", kdyKratce(tyden), `data-odlozit="${isoMin(tyden)}"`)
+    + volba("kalendar", "Jiný den…", "", "data-jiny-den") + `<div data-jiny hidden><label class="pole"><span>Den</span><input type="date" data-jiny-datum min="${isoMin(new Date()).slice(0, 10)}"></label>`
+    + `<div class="tlacitka"><button type="button" class="tlacitko" data-odlozit-jiny>Odložit</button></div></div>`;
+  else if (!p.zamceno) h += `<p class="slabe">${offline ? "Jsi offline, odložit půjde po spojení s Macem." : "Odkládání se zapne, až ho umí rutina Připomínek na Macu."}</p>`;
+  h += p.zamceno ? `<div class="radek">${ik("rutiny")}<span>Opakuje se · odškrtni v Připomínkách</span></div>` : volba("hotovo", "Hotovo", "", "data-akce-hotovo");
+  const o = $("#list");
+  $(".list", o).innerHTML = h + '<div class="akce-dole"><button class="tlacitko plne" type="button" data-zavrit>Zavřít</button></div>';
+  otevriList(); o.dataset.z = ""; $("button", $(".list", o)).focus();
+}
+async function odlozUkol(p, na) {
+  zavriList();
+  try {
+    const telo = { op: "odlozit", seznam: p.seznam, id: p.id, text: String(p.plny).slice(0, 200), na };
+    const r = TEST ? { ok: true } : await fetch("/api/pripominka", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(telo) });
+    if (!r.ok) throw new Error(String(r.status));
+    const d = new Date(na);
+    toast(`Odloženo na ${DNY[d.getDay()]} ${d.getHours()}:${p2c(d.getMinutes())} · zapíšu do Připomínek.`, "hotovo");
+    nacti();
+  } catch (e) { toast("Nepodařilo se odložit, zkus to znovu.", "chyba"); }
+}
+document.addEventListener("click", (ev) => {
+  const t = ev.target.closest && ev.target.closest("[data-akce-ukolu]");
+  if (t) { ev.preventDefault(); ev.stopPropagation(); otevriAkceUkolu(t.dataset.akceUkolu); return; }
+  if (!AKCE_U || $("#list").hidden) return;
+  const o = ev.target.closest("[data-odlozit]"); if (o) return odlozUkol(AKCE_U, o.dataset.odlozit);
+  if (ev.target.closest("[data-jiny-den]")) { const j = $("[data-jiny]"); j.hidden = false; $("[data-jiny-datum]", j).focus(); return; }
+  if (ev.target.closest("[data-odlozit-jiny]")) { const v = $("[data-jiny-datum]").value; if (!v) return toast("Vyber den.", "info"); return odlozUkol(AKCE_U, `${v}T08:00`); }
+  if (ev.target.closest("[data-akce-hotovo]")) {
+    const p = AKCE_U; zavriList();
+    const inp = $(`input[data-pripominka="${CSS.escape(p.id)}"]`);
+    if (inp && !inp.disabled) { inp.checked = true; inp.dispatchEvent(new Event("change", { bubbles: true })); }
+  }
+}, true);
+document.addEventListener("keydown", (ev) => {
+  const t = ev.target.closest && ev.target.closest("[data-akce-ukolu]");
+  if (t && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); otevriAkceUkolu(t.dataset.akceUkolu); }
+});
 document.addEventListener("change", async (ev) => {
   const inp = ev.target.closest && ev.target.closest("input[data-pripominka]");
   if (!inp || !M || !M.pol) return;

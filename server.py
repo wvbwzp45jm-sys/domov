@@ -210,6 +210,15 @@ def pripominky_pridat_zapnuty():
     return pripominky_zapis_zapnuty() and isinstance(umi, list) and "pridat" in umi
 
 
+def pripominky_odlozit_zapnuty():
+    """Smaragd 2.4 (D33): Odložit v appce, až to rutina Připomínek umí (op odlozit v "umi")."""
+    umi = _json_soubor("stav/pripominky-zapis.json", 500_000).get("umi")
+    return pripominky_zapis_zapnuty() and isinstance(umi, list) and "odlozit" in umi
+
+
+NA_TERMIN = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$")
+
+
 def text_nakupu(text):
     """Oříznutý text, nebo None. 1–80 znaků, 1 řádek, bez řídicích znaků a bez AppleScriptu."""
     if not isinstance(text, str) or re.search(r"[\r\n\u2028\u2029]", text):
@@ -305,8 +314,21 @@ def pripominka_do_fronty(d, test=False):
     if d.get("op") in ("pridat", "zrusit"):
         return pridani_do_fronty(d, test)
     op, seznam, ident, text = d.get("op"), d.get("seznam"), d.get("id"), d.get("text")
-    if op not in ("hotovo", "vratit"):
+    if op not in ("hotovo", "vratit", "odlozit"):
         return None, "neznámá operace"
+    na = None
+    if op == "odlozit":  # Smaragd 2.4 (D33): nový termín s časem, nejvýš rok dopředu, ne do minulosti
+        if not test and not pripominky_odlozit_zapnuty():
+            return None, "odkládání zatím není zapnuté"
+        na = d.get("na")
+        try:
+            t = datetime.datetime.strptime(na, "%Y-%m-%dT%H:%M") if isinstance(na, str) and NA_TERMIN.match(na) else None
+        except ValueError:
+            t = None
+        if not t:
+            return None, "neplatný termín"
+        if t < datetime.datetime.now() - datetime.timedelta(days=1) or t > datetime.datetime.now() + datetime.timedelta(days=366):
+            return None, "termín mimo rozsah"
     if seznam not in POVOLENE_SEZNAMY:
         return None, "do tohoto seznamu Domov nezapisuje"
     if not isinstance(ident, str) or not ID_PRIPOMINKY.match(ident):
@@ -325,6 +347,8 @@ def pripominka_do_fronty(d, test=False):
     radek = {"op": op, "seznam": seznam, "id": ident, "text": text.strip(),
              "titulek": str(znamy[-1].get("titulek") or "")[:300], "termin": znamy[-1].get("termin"),
              "cas": datetime.datetime.now().isoformat(timespec="seconds")}
+    if na:
+        radek["na"] = na
     if test:
         return radek, None
     p = os.path.join(MINIE, FRONTA)
@@ -1052,7 +1076,8 @@ def prehled():
         "pripominky_fronta": pripominky_fronta(),
         "pripominky_zapis": pripominky_zapis_zapnuty(),
         "pripominky_opakovane_ok": opakovane_povoleno(),
-        "pripominky_pridat": pripominky_pridat_zapnuty(),  # featura 2: pole Přidat na nákup, až to rutina umí
+        "pripominky_pridat": pripominky_pridat_zapnuty(),
+        "pripominky_odlozit": pripominky_odlozit_zapnuty(),  # Smaragd 2.4 (D33): Odložit, až to rutina umí  # featura 2: pole Přidat na nákup, až to rutina umí
         "kalendar_tyden": kalendar_tyden(),  # featura 4 (nepovinné): STALKING 1.0 na 7 dní, None = bez souboru
         # Featura 3 a 5 (nepovinné): co je na kom v Soutěžích (None = bez souboru) a výhry nahlášené jako uplatněné
         "souteze_ukony": souteze_ukony(),
