@@ -292,10 +292,10 @@ const veciProVojtu = (kratce) => { const n = M.hlasky.length;
   return kratce ? `${mnozne(n, "věc", "věci", "věcí")} pro Vojtu` : `${mnozne(n, "věc potřebuje", "věci potřebují", "věcí potřebuje")} Vojtu`; };
 // Souhrn v hlavičce Přehledu (D37): den · počasí · stav Minie. Ustupuje počasí, stav Minie zůstává.
 function souhrnPrehled() {
-  const minie = offline ? "" : M.hlasky.length ? (offline ? ` · ${veciProVojtu(true)}` : "")
-    : ` · <span class="tecka" aria-hidden="true"></span>Minie běží`;
+  // Smaragd 2.4: tečka je přímo v .slabe souhrnu; „Minie běží“ jen když nic nečeká na Vojtu
+  if (!offline && !M.hlasky.length) return `<span data-souhrn-zaklad>${esc(M.souhrn)}</span> · <span class="tecka" aria-hidden="true"></span><span data-souhrn-minie>Minie běží</span>`;
   const zbytek = offline && M.hlasky.length ? ` · ${esc(veciProVojtu(true))}` : "";
-  return `<span data-souhrn-zaklad>${esc(M.souhrn)}</span><span data-souhrn-minie>${minie}${zbytek}</span>`;
+  return `<span data-souhrn-zaklad>${esc(M.souhrn)}</span><span data-souhrn-minie>${zbytek}</span>`;
 }
 // Karta Nákup (D34): Rohlík a Do obchodu, nejvýš 2 řádky, obojí vede do Nákupů
 function kartaNakup() {
@@ -482,8 +482,10 @@ function radekPripominka(p, prosle) {
   const stitek = p.zapisuji ? ' <span class="stitek"><span class="tecka"></span>zapisuji</span>' : prosle ? ' <span class="stitek pozor">po termínu</span>' : "";
   const al = [nazev, prosle ? "po termínu" : "", kdy, p.zapisuji ? "zapisuji" : "", p.zamceno ? "opakovaná, odškrtni v Připomínkách" : p.id ? "" : p.kalendar ? "z kalendáře" : "jen ke čtení"].filter(Boolean).join(", ");
   const vyp = !p.id ? ` disabled data-vypnuto="${p.kalendar ? "kalendar" : "bez-id"}"` : p.zamceno ? ' disabled data-vypnuto="opakovana"' : offline ? ' disabled data-vypnuto="offline"' : "";
-  return `<label class="ukol"><input type="checkbox"${p.id ? ` data-pripominka="${esc(p.id)}"` : ""}${vyp} aria-label="${esc(al)}">`
-    + `<span class="na-dva-radky"${p.id ? ` role="button" tabindex="0" data-akce-ukolu="${esc(p.id)}" aria-haspopup="dialog" aria-label="${esc(nazev)}: odložit nebo hotovo"` : ""}>${esc(nazev)}${kdy ? `<span class="slabe"> · ${esc(kdy)}</span>` : ""}${stitek}</span></label>`;
+  // Smaragd 2.4.1 (D33): zaškrtávátko v label.zaskrt (dotyk 44 px), text úkolu je samostatné tlačítko, které otevře list akcí
+  const text = `<span class="na-dva-radky">${esc(nazev)}${kdy ? `<span class="slabe"> · ${esc(kdy)}</span>` : ""}${stitek}</span>`;
+  return `<div class="ukol"><label class="zaskrt"><input type="checkbox"${p.id ? ` data-pripominka="${esc(p.id)}"` : ""}${vyp} aria-label="Hotovo: ${esc(al)}"></label>`
+    + (p.id ? `<button type="button" aria-haspopup="dialog" data-akce-ukolu="${esc(p.id)}">${text}</button>` : text) + `</div>`;
 }
 // Popisek pod nadpisem (FEATURY 1.3): čas exportu, čekající změny, nebo varování, že se export neobnovuje (starší než 1 h).
 function popisekPripominek(zacatek = "Ze sdílených Připomínek") {
@@ -898,9 +900,9 @@ function obrazovkaMinie() {
     // Smaragd 2.4 (D38): stejná komponenta .rozpocet jako Roadmapa, jedno pásmo, čára tempa, pod tím 5h okno
     const limity = lim && typeof lim === "object" && lim.pet_hodin_zbyva != null ? (() => {
       const t = tempo(), tyd = lim.tyden_zbyva != null ? 100 - lim.tyden_zbyva : null, okno = 100 - lim.pet_hodin_zbyva;
-      const veta = tyd == null ? "" : `<p class="souhrn"><b>Týden ${N(tyd)}${NB}%</b>${t ? (t.ok ? " · stíháme" : ` · <span class="stitek pozor">nestíháme, čas ${N(t.uplynulo)}${NB}%</span>`) : ""}</p>`
+      const veta = tyd == null ? "" : `<p class="souhrn"><b>Týden ${N(tyd)}${NB}%</b>${t ? ` · čas ${N(t.uplynulo)}${NB}% · ${t.ok ? "stíháme" : '<span class="stitek pozor">nestíháme</span>'}` : ""}</p>`
         + `<div class="pruh-tyden" aria-hidden="true"><span class="utraceno" data-pasmo="projekty" style="--p:${tyd}"></span>`
-        + (t ? `<i class="tempo" style="--tempo:${t.uplynulo}"${t.uplynulo > 85 ? ' data-kraj="konec"' : ""} data-popisek="čas ${t.uplynulo}${NB}%"></i>` : "") + "</div>";
+        + (t ? `<i class="tempo" style="--tempo:${t.uplynulo}"${t.uplynulo > 75 ? ' data-kraj="konec"' : t.uplynulo < 25 ? ' data-kraj="zacatek"' : ""} aria-hidden="true" data-popisek="čas ${t.uplynulo}${NB}%"></i>` : "") + "</div>";
       const doK = lim.pet_hodin_do ? ` do ${esc(lim.pet_hodin_do)}` : "";
       return `<section class="karta"><h2>${ik("rutiny")}Limity Claude</h2><div class="rozpocet">${veta}`
         + `<p class="souhrn">5h okno · zbývá ${N(lim.pet_hodin_zbyva)}${NB}%${doK}</p>`
@@ -1087,7 +1089,7 @@ function otevriAkceUkolu(id) {
   const zitra = new Date(); zitra.setDate(zitra.getDate() + 1); zitra.setHours(8, 0, 0, 0);
   const tyden = new Date(); tyden.setDate(tyden.getDate() + 7); tyden.setHours(8, 0, 0, 0);
   const smi = D.pripominky_odlozit === true && !p.zamceno && !offline;
-  const volba = (ikona, nazev, kdy, attr) => `<button type="button" class="radek" ${attr}>${ik(ikona)}<span class="na-radek">${nazev}</span>${kdy ? `<span class="vpravo">${esc(kdy)}</span>` : ""}</button>`;
+  const volba = (ikona, nazev, kdy, attr) => `<button type="button" class="radek" ${attr}>${ik(ikona)}<span>${nazev}</span>${kdy ? `<span class="vpravo">${esc(kdy)}</span>` : ""}</button>`;
   let h = `<h2 id="list-nadpis" class="na-dva-radky">${esc((p.nad ? `${p.nad} › ` : "") + p.text)}</h2>`;
   if (smi) h += volba("kalendar", "Zítra ráno", kdyKratce(zitra), `data-odlozit="${isoMin(zitra)}"`) + volba("kalendar", "Za týden", kdyKratce(tyden), `data-odlozit="${isoMin(tyden)}"`)
     + volba("kalendar", "Jiný den…", "", "data-jiny-den") + `<div data-jiny hidden><label class="pole"><span>Den</span><input type="date" data-jiny-datum min="${isoMin(new Date()).slice(0, 10)}"></label>`
@@ -1111,7 +1113,7 @@ async function odlozUkol(p, na) {
 }
 document.addEventListener("click", (ev) => {
   const t = ev.target.closest && ev.target.closest("[data-akce-ukolu]");
-  if (t) { ev.preventDefault(); ev.stopPropagation(); otevriAkceUkolu(t.dataset.akceUkolu); return; }
+  if (t) { ev.stopPropagation(); otevriAkceUkolu(t.dataset.akceUkolu); return; } // bez toastu „proč vypnuto“, list to řekne sám
   if (!AKCE_U || $("#list").hidden) return;
   const o = ev.target.closest("[data-odlozit]"); if (o) return odlozUkol(AKCE_U, o.dataset.odlozit);
   if (ev.target.closest("[data-jiny-den]")) { const j = $("[data-jiny]"); j.hidden = false; $("[data-jiny-datum]", j).focus(); return; }
@@ -1122,10 +1124,6 @@ document.addEventListener("click", (ev) => {
     if (inp && !inp.disabled) { inp.checked = true; inp.dispatchEvent(new Event("change", { bubbles: true })); }
   }
 }, true);
-document.addEventListener("keydown", (ev) => {
-  const t = ev.target.closest && ev.target.closest("[data-akce-ukolu]");
-  if (t && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); otevriAkceUkolu(t.dataset.akceUkolu); }
-});
 document.addEventListener("change", async (ev) => {
   const inp = ev.target.closest && ev.target.closest("input[data-pripominka]");
   if (!inp || !M || !M.pol) return;
