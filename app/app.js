@@ -32,6 +32,7 @@ let offline = false;   // poslední načtení se nepovedlo
 let nacitani = true;   // ještě nemáme žádná data
 let casDat = null;     // kdy se data naposledy načetla
 let predchozi = "prehled", aktualni = null, hledano = "";
+const POZICE = {}; // poslední pozice rolování každé obrazovky
 const PRIDANE_MISTNI = new Map(); // featura 2: přidání z tohoto zařízení, dokud je nepotvrdí /api/prehled (klíč → {text, zruseno, t})
 let pridavam = ""; // rozepsaný text v poli Přidat na nákup (přežije překreslení)
 const MISTNI = new Map(); // odškrtnutí Připomínek odeslaná z tohoto zařízení, dokud je nepotvrdí /api/prehled (id → {op, stav, t})
@@ -683,10 +684,15 @@ function kartaUplatneni() {
 }
 // List zespodu: Napsat e-mail / Otevřít soutěž, pak Odesláno (.ukol) a Vynechat; u výhry Uplatněno
 let LIST_S = null;
+// List zespodu se zapisuje do historie (stejná adresa, stav {list}), takže systémové Zpět ho zavře jako první (rozbor Výzkumu 19. 12., bod 8)
+function otevriList() {
+  const o = $("#list"); o.hidden = false;
+  if (!(history.state && history.state.list)) history.pushState({ list: 1 }, "", location.href);
+}
 function otevriListSouteze(h, polozka, odkud) {
   const o = $("#list");
   $(".list", o).innerHTML = h + '<div class="akce-dole"><button class="tlacitko plne" type="button" data-zavrit>Zavřít</button></div>';
-  o.hidden = false; o.dataset.z = ""; LIST_S = { ...polozka, odkud };
+  otevriList(); o.dataset.z = ""; LIST_S = { ...polozka, odkud };
   $("[data-zavrit]", o).focus();
 }
 function listUkonu(x, k) {
@@ -887,8 +893,10 @@ function ukaz(navigace = true) {
   let cil = h.startsWith("ukoly") ? "ukoly" : h.startsWith("projekt/") ? "projekt" : h;
   if (!$(`[data-obrazovka="${cil}"]`) || (cil === "projekt" && !h.slice(8))) { cil = "prehled"; h = "prehled"; history.replaceState(null, "", "#prehled"); }
   const zmena = cil !== aktualni;
+  if (zmena && aktualni) POZICE[aktualni] = scrollY;
+  if (UROVEN2.has(cil) && navigace && zmena) { ukaz.zpet = predchozi === "projekty" ? "projekty" : "prehled"; ukaz.delka = UROVEN2.has(aktualni) ? 0 : history.length; }
   $$("[data-obrazovka]").forEach((o) => (o.hidden = o.dataset.obrazovka !== cil));
-  const sekce = UROVEN2.has(cil) ? "projekty" : cil; // úroveň 2 svítí vždy na Projektech
+  const sekce = UROVEN2.has(cil) ? ukaz.zpet || "projekty" : cil; // úroveň 2 svítí tam, odkud jsme přišli (Přehled nebo Projekty)
   $$(".lista a").forEach((a) => (a.dataset.cil === sekce ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
   let nazev = NAZVY[cil];
   if (cil === "projekt") {
@@ -907,7 +915,6 @@ function ukaz(navigace = true) {
     }
   }
   if (UROVEN2.has(cil)) {
-    if (navigace && zmena) ukaz.zpet = predchozi === "projekty" ? "projekty" : "prehled";
     const kam = ukaz.zpet || "prehled";
     $$(`[data-obrazovka="${cil}"] [data-zpet]`).forEach((z) => { z.href = "#" + kam; z.setAttribute("aria-label", kam === "projekty" ? "Zpět na Projekty" : "Zpět na Přehled"); });
   }
@@ -920,7 +927,8 @@ function ukaz(navigace = true) {
   }
   if (navigace) {
     const kotva = cil === "ukoly" && !["ukoly", "ukoly-vojta", "ukoly-doma"].includes(h) && document.getElementById(h);
-    if (kotva && kotva.offsetParent) kotva.scrollIntoView(); else scrollTo(0, 0);
+    // Návrat z detailu vrátí obrazovku na místo, kde byla; jinak nahoru
+    if (kotva && kotva.offsetParent) kotva.scrollIntoView(); else scrollTo(0, zmena && UROVEN2.has(aktualni) && !UROVEN2.has(cil) && POZICE[cil] ? POZICE[cil] : 0);
     if (zmena && aktualni) { const h1 = $(`[data-obrazovka="${cil}"] h1`); if (h1) h1.focus({ preventScroll: true }); }
   }
   if (!UROVEN2.has(cil)) predchozi = cil;
@@ -1067,16 +1075,25 @@ document.addEventListener("click", (ev) => {
     let kde = ""; try { kde = r.contentWindow.location.pathname; } catch (e) { /* jiný původ */ }
     if (r.dataset.k && kde.startsWith(u) && kde !== u) { ev.preventDefault(); try { r.contentWindow.location.replace(u); } catch (e) { r.src = u; } return; }
   }
+  // Šipka ‹ v appce: když jsme sem přišli z appky a rámeček mezitím nepřidal kroky, je to systémové Zpět (žádné skákání tam a zpět)
+  const zpet = t.closest("[data-zpet]");
+  if (zpet && ukaz.delka === history.length && zpet.getAttribute("href") === "#" + ukaz.zpet) { ev.preventDefault(); history.back(); return; }
   const b = t.closest("[data-volba]"); if (b) volba(b.dataset.volba, true);
   if (t.closest("[data-obnovit]")) { nacti(true); return; }
   const l = t.closest("[data-list]");
-  if (l) { ev.preventDefault(); const o = $("#list"); $(".list", o).innerHTML = LISTY[l.dataset.list] + '<div class="akce-dole"><button class="tlacitko plne" type="button" data-zavrit>Zavřít</button></div>'; o.hidden = false; o.dataset.z = l.dataset.list; $("[data-zavrit]", o).focus(); return; }
+  if (l) { ev.preventDefault(); const o = $("#list"); $(".list", o).innerHTML = LISTY[l.dataset.list] + '<div class="akce-dole"><button class="tlacitko plne" type="button" data-zavrit>Zavřít</button></div>'; otevriList(); o.dataset.z = l.dataset.list; $("[data-zavrit]", o).focus(); return; }
   if (t.closest("[data-zavrit]") || t.matches(".list-pozadi")) zavriList();
   // Klepnutí na aktivní cíl lišty vrátí na začátek sekce
   const a = t.closest(".lista a");
   if (a && a.getAttribute("aria-current") === "page" && location.hash.slice(1) === a.dataset.cil) { ev.preventDefault(); scrollTo({ top: 0, behavior: "smooth" }); }
 });
 function zavriList() {
+  const o = $("#list"); if (o.hidden) return;
+  if (history.state && history.state.list) { history.back(); return; } // skryje ho popstate níž
+  skryjList();
+}
+addEventListener("popstate", () => { if (!(history.state && history.state.list)) skryjList(); });
+function skryjList() {
   const o = $("#list"); if (o.hidden) return;
   o.hidden = true;
   const z = $(`[data-list="${o.dataset.z}"]`); if (z) z.focus();
