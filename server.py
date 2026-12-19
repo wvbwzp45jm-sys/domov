@@ -33,6 +33,8 @@ PROJEKTY = {
     "tymy": "Týmy a agenti",
     # Plán Továrny (Vojta 19. 12.): kdy co Továrna udělá, čas jde přepsat; data /api/plan
     "tovarna-plan": "Plán Továrny",
+    # Plán rodokmenu a Dějin domu (Vojta 19. 12.): co dělá která směna; data /api/plan?plan=rodokmen
+    "rodokmen-plan": "Plán rodokmenu",
 }
 
 # Rodinný design systém (Smaragd): servíruje se jen ke čtení a jen tyhle typy souborů.
@@ -613,7 +615,8 @@ RUTINY_NAZVY = {
     "domov": "Appka Domov", "kanal": "Brána iMessage", "schvalovac": "Schvalovač rutin",
     "strazce": "Strážce (hlídá aplikace)", "souhrn": "Ranní souhrn (skript)", "ceny": "Pondělní ceny",
     "test-exportu": "Test exportu po startu", "homeassistant": "Home Assistant", "souteze": "Soutěže (skript)", "diagnostika": "Diagnostika",
-    "pripominky": "Připomínky z Domova",
+    "pripominky": "Připomínky z Domova", "dejiny-web": "Web Dějin domu", "knihy-carkod": "Knihy: čtečka čárových kódů",
+    "lego": "LEGO: hlídání cen", "zaloha": "Noční záloha",
 }
 
 
@@ -1112,17 +1115,25 @@ def tymy():
 # ~/minie/data/tovarna-plan.json vede Továrna; spouštěč v její relaci ho čte každých 10 minut.
 # Appka mění jen čas „kdy“ u položek ve stavu plan nebo ceka a zapíše zmenil = "Vojta". Zámek tovarna-plan.json.lock.
 PLAN = os.path.join(MINIE, "data", "tovarna-plan.json")
+# Další plány stejného tvaru (Vojta 19. 12.): rodokmen + Dějiny domu, vede relace rodokmenu, čtou ho směny.
+PLANY = {"tovarna": PLAN, "rodokmen": os.path.join(MINIE, "data", "rodokmen-plan.json")}
 
 
-def plan_nacti():
+def plan_soubor(dotaz):
+    """?plan=rodokmen → soubor; bez parametru Továrna. Neznámý název → None."""
+    n = urllib.parse.parse_qs(dotaz).get("plan", ["tovarna"])[0]
+    return PLANY.get(n)
+
+
+def plan_nacti(soubor=PLAN):
     try:
-        with open(PLAN, encoding="utf-8") as f:
+        with open(soubor, encoding="utf-8") as f:
             return json.load(f)
     except (OSError, ValueError):
         return None
 
 
-def plan_kdy(d, test):
+def plan_kdy(d, test, PLAN=PLAN):
     """Vrátí (položka, chyba). kdy = "RRRR-MM-DDTHH:MM" místního času, nebo null (podle pořadí)."""
     if not isinstance(d, dict) or not isinstance(d.get("id"), str) or ("kdy" not in d and d.get("ted") is not True):
         return None, "chybí id nebo kdy"
@@ -1195,7 +1206,8 @@ class Obsluha(http.server.SimpleHTTPRequestHandler):
         if cesta == "/api/prehled":
             return self.json(prehled())
         if cesta == "/api/plan":
-            return self.json(plan_nacti())
+            soubor = plan_soubor(urllib.parse.urlsplit(self.path).query)
+            return self.json(plan_nacti(soubor)) if soubor else self.send_error(404)
         if cesta == "/api/tymy":
             return self.json(tymy())
         if cesta == "/api/knihy":
@@ -1275,7 +1287,10 @@ class Obsluha(http.server.SimpleHTTPRequestHandler):
                 return self.json({"ok": True, "test": True, "radek": radek} if test else {"ok": True})
             if cesta == "/api/plan":  # Plán Továrny: jen čas kdy, ?test=1 jen ověří
                 test = "test=1" in urllib.parse.urlsplit(self.path).query.split("&")
-                pol, chyba = plan_kdy(d, test)
+                soubor = plan_soubor(urllib.parse.urlsplit(self.path).query)
+                if not soubor:
+                    return self.json({"ok": False, "chyba": "neznámý plán"}, 404)
+                pol, chyba = plan_kdy(d, test, soubor)
                 if chyba:
                     return self.json({"ok": False, "chyba": chyba}, 404 if chyba == "položka neexistuje" else 400)
                 return self.json({"ok": True, "test": test, "polozka": pol})

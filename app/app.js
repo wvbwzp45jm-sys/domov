@@ -829,7 +829,7 @@ function obrazovkaMinie() {
   else {
     const u = D.ulohy, cl = (u.claude || {}).ulohy || [], ld = (u.launchd || {}).rutiny || [];
     const kontrola = casZ(u.ted || D.ted), n = M.hlasky.length;
-    const rut = !M.spatne.length ? "rutiny běží" : mnozne(M.spatne.length, "rutina nedoběhla", "rutiny nedoběhly", "rutin nedoběhlo");
+    const rut = !M.spatne.length ? "rutiny v pořádku" : mnozne(M.spatne.length, "rutina nedoběhla", "rutiny nedoběhly", "rutin nedoběhlo");
     const odp = !n ? `<div class="hlaska ok" role="status">${ik("hotovo")}<span>Vše běží · kontrola ${kontrola}</span></div>`
       : `<div class="hlaska pozor" role="status">${ik("pozor")}<span>${mnozne(n, "upozornění", "upozornění", "upozornění")} · ${rut} · kontrola ${kontrola}</span></div>`;
     const upoz = n ? `<section class="karta"><h2>${ik("pozor")}Co potřebuje pozornost</h2>${M.hlasky.map((t) => `<div class="radek"><span>${odkazy(t)}</span></div>`).join("")}</section>` : "";
@@ -837,15 +837,29 @@ function obrazovkaMinie() {
     const limity = lim && typeof lim === "object" && lim.pet_hodin_zbyva != null
       ? `<section class="karta"><h2>${ik("info")}Limity Claude</h2><div class="radek"><span>5 h</span><span class="vpravo">zbývá ${N(lim.pet_hodin_zbyva)}${NB}%${lim.pet_hodin_do ? ` (do ${esc(lim.pet_hodin_do)})` : ""}</span></div>`
         + (lim.tyden_zbyva != null ? `<div class="radek"><span>Týden</span><span class="vpravo">zbývá ${N(lim.tyden_zbyva)}${NB}%</span></div>` : "") + "</section>" : "";
-    const rr = (x) => { const [tr, txt] = STAV[x.stav] || ["", x.stav || ""];
-      return `<div class="radek"><span>${esc(cisty(x.nazev))}<span class="slabe"> · ${esc(x.kdy || "")}</span></span><span class="stitek${tr ? " " + tr : ""}"><span class="tecka"></span>${esc(txt)}</span></div>`; };
+    // Místo „běží“ výsledek posledního běhu (rozbor Výzkumu 19. 12., bod 2): „dnes 5:09“, „selhala 0:15“, „neproběhla“
+    const dnesIso = (() => { const t = new Date(); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`; })();
+    const kdyBeh = (iso) => (String(iso).slice(0, 10) === dnesIso ? "dnes " : denZ(iso) + " ") + casZ(iso);
+    const vysledek = (x) => {
+      if (x.stav === "chyba") return ["chyba", x.posledni ? "selhala " + kdyBeh(x.posledni) : "selhala"];
+      if (x.stav === "pozor") return ["pozor", "neproběhla"];
+      if (x.stav === "ok" && x.kdy === "stále běží") return ["ok", "běží"];
+      if (x.stav === "ok" && x.pozn === "Právě běží.") return ["aktivni", "právě běží"];
+      if (x.stav === "ok" && x.posledni) return ["ok", kdyBeh(x.posledni)];
+      return STAV[x.stav] || ["", x.stav || ""];
+    };
+    const poradi = { chyba: 0, pozor: 1 }, napred = (a) => [...a].sort((p, q) => (poradi[p.stav] ?? 2) - (poradi[q.stav] ?? 2));
+    const rr = (x) => { const [tr, txt] = vysledek(x);
+      const pozn = (x.stav === "chyba" || x.stav === "pozor") && x.pozn ? `<small class="slabe">${esc(cisty(x.pozn))}</small>` : "";
+      return `<div class="radek"><span>${esc(cisty(x.nazev))}<span class="slabe"> · ${esc(x.kdy || "")}</span>${pozn}</span><span class="stitek${tr ? " " + tr : ""}"><span class="tecka"></span>${txt}</span></div>`; };
+    const spatneCl = cl.filter((x) => x.stav === "chyba" || x.stav === "pozor").length, spatneLd = ld.filter((x) => x.stav === "chyba" || x.stav === "pozor").length;
     const tz = u.trezor;
     const casy = [["Připomínky a kalendář", String(D.export_cas || "").replace(" ", "T")], ["Soutěže", D.souteze_cas || ""],
       ["Úlohy Minie", (u.claude || {}).cas || ""], ["Majetek", (D.majetek || {}).aktualizovano || ""], ["Domov", D.ted || ""]];
     const rc = casy.filter(([, c]) => c).map(([nz, c]) => `<div class="radek"><span>${nz}</span><span class="vpravo">${denZ(c)} ${casZ(c)}</span></div>`).join("");
     telo = `<div class="mrizka"><div>${odp}${upoz}${limity}</div><div>
-<section class="karta"><details data-klic="ulohy-minie"><summary>Úlohy Minie (${cl.length})</summary>${cl.map(rr).join("")}</details></section>
-<section class="karta"><details data-klic="rutiny-macu"><summary>Rutiny Macu (${ld.length})</summary>${ld.map(rr).join("")}</details></section>
+<section class="karta"><details data-klic="ulohy-minie"${spatneCl ? " open" : ""}><summary>Úlohy Minie (${cl.length})${spatneCl ? ` · ${spatneCl} nedoběhlo` : " · vše v pořádku"}</summary>${napred(cl).map(rr).join("")}</details></section>
+<section class="karta"><details data-klic="rutiny-macu"${spatneLd ? " open" : ""}><summary>Rutiny Macu (${ld.length})${spatneLd ? ` · ${spatneLd} nedoběhlo` : " · vše v pořádku"}</summary>${napred(ld).map(rr).join("")}</details></section>
 ${tz ? `<section class="karta">${rr({ ...tz, nazev: "Trezor", kdy: "stále" })}</section>` : ""}
 <section class="karta"><details data-klic="casy"><summary>Odkud a kdy jsou data</summary>${rc}</details></section></div></div>`;
   }
