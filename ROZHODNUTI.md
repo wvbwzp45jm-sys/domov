@@ -16,3 +16,4 @@
 | 2026-12-18 | Vojta (přes Minie) | Diagram týmů a agentů jako projekt „Týmy a agenti“ (/projekty/tymy/, data /api/tymy: ~/minie/data/tymy.json + agenti z .claude/agents) | jde doplnit z dat, nová role se ukáže sama |
 | 2026-12-19 | Vojta (přes Továrnu) | Plán Továrny: /projekty/tovarna-plan/, GET/POST /api/plan mění jen kdy (plan/ceka), zmenil=Vojta, zámek a tmp+replace | „chci nastavit hodinu, datum a den“ |
 | 2026-12-19 | Vojta | Karta Týmy a agenti na Přehledu | „vlastní kartu na homepagi“ |
+| 2026-12-19 | Vojta | Projekty jako velké karty (stejné jako na Přehledu), ne výpis řádků | „nechci jen výpis“ |

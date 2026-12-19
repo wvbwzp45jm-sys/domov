@@ -572,26 +572,30 @@ const PROJ = { "knizni-nakupy": "Knihy", "lego-hlidac": "LEGO", rodokmen: "Rodok
 function obrazovkaProjekty() {
   if (nacitani && !D) return hlavicka("Projekty", "") + kostraKarta("Projekty", "projekty", 5);
   const p = Object.fromEntries((D.projekty || []).map((x) => [x.slozka, x]));
-  const pocet = (s, a, b, c) => { const n = (p[s] || {}).pocet; return n ? `<span class="slabe"> · ${mnozne(n, a, b, c)}</span>` : ""; };
+  const pocet = (s, a, b, c) => { const n = (p[s] || {}).pocet; return n ? mnozne(n, a, b, c) : ""; };
   const k = D.knihy || {}, l = (D.lego || {}).stats || {}, mj = D.majetek || {};
+  // Projekty jako velké karty stejně jako na Přehledu (Vojta 19. 12.: „nechci jen výpis“); [název, ikona, adresa, stav]
   const rady = [];
-  if (p["knizni-nakupy"]) rady.push(["Knihy", "#projekt/knizni-nakupy", k.nalezeno ? `<span class="slabe"> · ${mnozne(k.nalezeno, "tip", "tipy", "tipů")}</span>` : ""]);
-  rady.push(["Soutěže", "#souteze", ziskano("souteze") ? `<span class="slabe"> · získáno ${kc(ziskano("souteze"))}</span>` : ""]);
-  if (p["lego-hlidac"]) rady.push(["LEGO", "#projekt/lego-hlidac", l.deals ? `<span class="slabe"> · ${mnozne(l.deals, "příležitost", "příležitosti", "příležitostí")}</span>` : ""]);
-  if (p.rodokmen) rady.push(["Rodokmen", "#projekt/rodokmen", pocet("rodokmen", "osoba", "osoby", "osob")]);
-  if (p["dum-puchlovice"]) rady.push(["Budovy", "#projekt/dum-puchlovice", pocet("dum-puchlovice", "dům", "domy", "domů")]);
-  rady.push(["Majetek", "#majetek", mj.polozek ? `<span class="slabe"> · ${mnozne(mj.polozek, "věc", "věci", "věcí")}</span>` : ""]);
-  if (p.domacnost) rady.push(["Návody k domu", "#projekt/domacnost", ""]);
-  if (p.tovarna) rady.push(["Náhledy z Továrny", "#projekt/tovarna", ""]);
-  if (p["design-system"]) rady.push(["Design systém", "#projekt/design-system", ""]);
-  if (p.tymy) rady.push(["Týmy a agenti", "#projekt/tymy", ""]);
-  if (p["tovarna-plan"]) rady.push(["Plán Továrny", "#projekt/tovarna-plan", ""]); // kdy co Továrna udělá, čas jde přepsat (Vojta 19. 12.) // diagram továren a agentů (Vojta 18. 12.)
-  const radky = rady.map(([n, u, v]) => `<a class="radek" href="${u}"><span class="na-radek">${n}${v}</span>${ik("dal")}</a>`).join("");
+  if (p["knizni-nakupy"]) rady.push(["Knihy", "dokument", "#projekt/knizni-nakupy", stavDlazdice("Knihy")]);
+  rady.push(["Soutěže", "soutez", "#souteze", stavDlazdice("Soutěže")]);
+  if (p["lego-hlidac"]) rady.push(["LEGO", "cena", "#projekt/lego-hlidac", l.deals ? mnozne(l.deals, "příležitost", "příležitosti", "příležitostí") : ""]);
+  if (p.rodokmen) rady.push(["Rodokmen", "rodokmen", "#projekt/rodokmen", pocet("rodokmen", "osoba", "osoby", "osob")]);
+  if (p["dum-puchlovice"]) rady.push(["Budovy", "domacnost", "#projekt/dum-puchlovice", pocet("dum-puchlovice", "dům", "domy", "domů")]);
+  rady.push(["Majetek", "nakupy", "#majetek", mj.polozek ? mnozne(mj.polozek, "věc", "věci", "věcí") : ""]);
+  if (p.domacnost) rady.push(["Návody k domu", "nastaveni", "#projekt/domacnost", "jak na věci v domě"]);
+  if (p.tymy) rady.push(["Týmy a agenti", "projekty", "#projekt/tymy", "továrny a jejich agenti"]); // diagram továren a agentů (Vojta 18. 12.)
+  if (p["tovarna-plan"]) rady.push(["Plán Továrny", "kalendar", "#projekt/tovarna-plan", "kdy co uděláme"]); // čas jde přepsat (Vojta 19. 12.)
+  if (p.tovarna) rady.push(["Náhledy z Továrny", "hra", "#projekt/tovarna", "návrhy a hry k prohlédnutí"]);
+  if (p["design-system"]) rady.push(["Design systém", "upravit", "#projekt/design-system", stavDlazdice("Design systém")]);
+  const karty = rady.map(([n, i, u, st]) => `<a href="${u}"${st ? ` aria-label="${n}, ${esc(st)}"` : ""}>${ik(i)}<b class="na-radek">${n}</b>${st ? `<span>${esc(st)}</span>` : ""}</a>`);
+  // Smaragd 1.4/1.10: dva .dlazdice.male v .mrizka (na kompaktní pod sebou, od 600 px dva sloupce)
+  const pul = Math.ceil(karty.length / 2);
   const upoz = M.hlasky.length;
   const stav = "Stav Minie" + `<span class="slabe"> · ${upoz ? mnozne(upoz, "upozornění", "upozornění", "upozornění") : "vše běží"}</span>`;
   return hlavicka("Projekty", mnozne(rady.length, "projekt", "projekty", "projektů")) + offlineBlok()
-    + `<div class="mrizka"><section class="karta">${radky}</section>`
-    + `<section><h2 class="oddil">Minie</h2><div class="karta"><a class="radek" href="#minie"><span class="na-radek">${stav}</span>${ik("dal")}</a></div></section></div>`;
+    + `<div class="mrizka"><nav class="dlazdice male" aria-label="Projekty">${karty.slice(0, pul).join("")}</nav>`
+    + `<nav class="dlazdice male" aria-label="Projekty, další">${karty.slice(pul).join("")}</nav></div>`
+    + `<div class="mrizka"><section><h2 class="oddil">Minie</h2><div class="karta"><a class="radek" href="#minie"><span class="na-radek">${stav}</span>${ik("dal")}</a></div></section></div>`;
 }
 
 // ---------- Soutěže (úroveň 2, Detail) ----------
