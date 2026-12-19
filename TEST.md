@@ -2,6 +2,44 @@
 
 Nejnovější nahoře. Zapisuje agent tester.
 
+## 2026-12-19 · Týmy a agenti, Plán Továrny (390×844, světlý i tmavý režim)
+
+**Výsledek: prošlo s jedním bodem k rozhodnutí.** Plán v testovacím režimu (?test=1) funguje a mobilní rozložení je v pořádku. Otevřená otázka je, jestli má appka ve Projektech otevírat živý plán s tlačítky, která zapisují.
+
+### Co jsem proklikal
+
+| # | Krok | Výsledek | Poznámka |
+|---|---|---|---|
+| 1 | Přehled: karta „Týmy a agenti“ s popisem „továrny a jejich agenti“ | **prošlo** | odkaz #projekt/tymy |
+| 1 | Klepnutí otevře diagram v rámečku s nadpisem „Týmy a agenti“ | **prošlo** | iframe „Týmy a agenti“ 358×700, uvnitř 4 týmy · 20 agentů · popisy z 18. 12. 2026, bez přetoku |
+| 1 | Šipka Zpět v hlavičce vrátí na Přehled | **prošlo** | hash #prehled |
+| 2 | Projekty: řádky „Týmy a agenti“ a „Plán Továrny“ | **prošlo** | obě existují, 48 px výška |
+| 2 | „Plán Továrny“ se otevře v rámečku s nadpisem „Plán Továrny“ | **prošlo** | iframe „Plán Továrny“ 358×700 (viz N1) |
+| 3 | Plán s ?test=1: podnadpis „test, nic se neuloží“ | **prošlo** | „20 položek jde přeplánovat · Továrna kontroluje plán každých 10 minut · test, nic se neuloží“ |
+| 3 | Sekce podle fází | **prošlo** | Pro Vojtu, Teď · 4, Další · 10, Před vydáním · 4, Po vydání · 3, Hotovo · 9 (sbalené) |
+| 3 | „v plánu“ a „čeká na Vojtu“ mají Kdy to udělat, Teď, Zrušit čas | **prošlo** | 20 položek s ovládáním, tlačítka 44 px, pole 48 px |
+| 3 | „běží“ a „hotovo“ bez ovládání | **prošlo** | „Oprava: spojit jde…“ (běží) má jen čas, bez tlačítek; Hotovo je sbalené a bez tlačítek |
+| 3 | Teď u položky „List zespodu…“ | **prošlo** | toast „Test: Naplánováno na so 19. 12. v 11:23“ |
+| 3 | Zrušit čas u téže položky | **prošlo** | toast „Test: Čas zrušen, jde podle pořadí“, čas zmizí |
+| 3 | Změna data v poli na 20. 12. 2026 1:00 | **prošlo** | toast „Test: Naplánováno na ne 20. 12. v 1:00“, čas u položky „ne 20. 12. v 1:00“ |
+| 3 | Šířka | **prošlo** | scrollWidth 390, žádný prvek mimo šířku, žádné tlačítko ani pole pod 44 px, nejmenší písmo 14 px |
+| 4 | Světlý a tmavý režim | **prošlo** | čitelné, bez přetoku, karty i tlačítka v pořádku |
+
+Všechny změny proběhly jen v ?test=1. Skutečný plán jsem nezapisoval.
+
+### Nálezy
+
+- **N1 (vadí, k rozhodnutí Vojty):** Projekty › Plán Továrny otevře iframe se živým plánem `/projekty/tovarna-plan/` bez ?test=1. Ve výchozím stavu v něm jsou skutečná tlačítka Teď a Zrušit čas a pole Kdy to udělat, takže obyčejné klepnutí změní skutečný plán. Při testu jsem ten iframe omylem načetla jednou (jen načtení, nic jsem v něm nekliknula) a hned jsem přešla na ?test=1. Pokud to není záměr, je to blokující. Pokud záměr je, zapsat do testovacího postupu, že plán se ověřuje jen přes ?test=1.
+- **N2 (kosmetika, jen test režim):** po změně data v testu se u položky objeví „nastavil Vojta“. Test tak předstírá, že to udělal Vojta.
+- **N3 (k ověření):** „Placený Apple Developer účet (týden 2)“ je v sekci Pro Vojtu a zároveň „Placený Apple Developer účet → TestFlight a nákupy v aplikaci“ je čeká na Vojtu. Z výstupu nejde poznat, jestli jsou to dvě různé položky.
+- **N4 (zadání testu, ne appka):** v zadání testu je příklad „so 20. 12. v 1:00“. Datum 20. 12. 2026 je neděle, appka správně píše „ne 20. 12. v 1:00“.
+
+### Snímky
+
+- screenshoty/2026-12-19-tymy-a-agenti-diagram-390.jpg
+- screenshoty/2026-12-19-plan-test-svetly-390.jpg
+- screenshoty/2026-12-19-plan-test-tmavy-390.jpg
+
 ## 2026-12-13 · Ověření oprav (375×812, světlý režim, tmavý u Přehledu a Víc)
 
 **Výsledek: neprošlo pro nasazení.** Opravy z minulého testu jsou kromě jedné hotové. Zůstává blokující bod 1 (Víc › Pro Vojtu s příkazy a účty) a jeden nový vadí (undefined v patičce LEGO hlídače). Ostrý server 127.0.0.1:8765, service worker 0, cache 0 před testem. Odškrtnutí nebylo provedeno.
