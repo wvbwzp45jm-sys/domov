@@ -332,15 +332,6 @@ function ukolRadek(u, kratky) {
     + `<span${kratky ? ' class="na-radek"' : ""}>${kratky ? esc(nazevUkolu(u.text)) : odkazy(t, zlom)}</span></label>`;
 }
 
-function kartaVojta() {
-  const nadpis = `Pro Vojtu <span class="osoba" aria-label="Vojta">V</span>`;
-  if (nacitani) return kostraKarta(nadpis, "ukol", 3);
-  if (M.chyby.has("ukoly")) return karta_chyba("ukol", nadpis, "Úkoly pro Vojtu se nenačetly, ostatní je v pořádku");
-  const n = M.otevrene.length;
-  if (!n) return ""; // karta bez obsahu se neukazuje
-  return `<section class="karta"><h2>${ik("ukol")}${nadpis}</h2>` + M.otevrene.slice(0, 2).map((u) => ukolRadek(u, true)).join("")
-    + `<div class="tlacitka"><a class="tlacitko" href="#ukoly-vojta" aria-label="Všechny úkoly pro Vojtu, ${n}">Všechny úkoly ${n}</a></div></section>`;
-}
 
 const DLAZDICE = [["Knihy", "dokument", "#projekt/knizni-nakupy", "knihy"], ["Soutěže", "soutez", "#souteze", "souteze"],
   ["LEGO", "cena", "#projekt/lego-hlidac"], ["Rodokmen", "rodokmen", "#projekt/rodokmen"],
@@ -382,8 +373,9 @@ function dlazdice() {
 function obrazovkaPrehled() {
   const pod = nacitani ? '<span class="kostra kratka"></span>' : esc(M.souhrn);
   const hl = nacitani ? "" : hlaskaPrehled();
+  // Smaragd 2.3 (Vojta 19. 12., review N6): „Pro Vojtu“ jen v Úkolech, Přehled je společný
   return hlavicka("Přehled", pod, { obnovit: true }) + (hl ? vlevo(hl) : "")
-    + `<div class="mrizka">${kartaDnes()}${kartaVojta()}</div>` + hry() + `<h2 class="oddil">Projekty</h2>` + dlazdice();
+    + `<div class="mrizka">${kartaDnes()}</div>` + hry() + `<h2 class="oddil">Projekty</h2>` + dlazdice();
 }
 
 // Přehled ustupuje podle Smaragdu 1.3/1.10, měří začátek první karty projektů proti horní hraně lišty (ne podle velikosti okna)
