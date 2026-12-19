@@ -283,8 +283,9 @@ const bezDat = () => obrazovkaStav("offline", "Minie neodpovídá", "Appka se ne
 function hlaskaPrehled() {
   if (offline) return offlineHlaska(" vlevo").replace('class="hlaska', 'data-hlaska class="hlaska');
   if (!M.hlasky.length) return "";
-  const t = M.hlasky.length === 1 ? M.hlasky[0] : `${mnozne(M.hlasky.length, "věc potřebuje", "věci potřebují", "věcí potřebuje")} pozornost`;
-  return `<a class="hlaska pozor vlevo" href="#minie" data-hlaska>${ik("pozor")}<span class="na-radek">${esc(t)}</span>${ik("dal")}</a>`;
+  // Smaragd 2.3 (review N5): na společném Přehledu jen klidná věta bez techniky; znění hlášek je ve Stavu Minie
+  const t = `Minie má ${M.hlasky.length}\u00a0upozornění pro Vojtu`;
+  return `<a class="hlaska vlevo" href="#minie" data-hlaska>${ik("info")}<span class="na-radek">${esc(t)}</span>${ik("dal")}</a>`;
 }
 
 function kartaDnes() {
@@ -363,7 +364,7 @@ function stavDlazdice(n) {
   if (n === "LEGO") return l.deals ? mnozne(l.deals, "příležitost", "příležitosti", "příležitostí") : "";
   if (n === "Rodokmen") return poc("rodokmen", "osoba", "osoby", "osob");
   if (n === "Budovy") return poc("dum-puchlovice", "dům", "domy", "domů");
-  if (n === "Design systém") return "Smaragd 2.0 · ukázka";
+  if (n === "Design systém") return "Smaragd · živá ukázka";
   if (n === "Týmy a agenti") return "továrny a jejich agenti";
   return "";
 }
@@ -1138,7 +1139,7 @@ addEventListener("hashchange", () => ukaz(true));
 matchMedia("(min-width: 600px)").addEventListener("change", () => ukaz(false));
 addEventListener("resize", () => { clearTimeout(ustup.r); ustup.r = setTimeout(ustup, 100); });
 
-// Smaragd 2.0 Sklo (S6): rolování dolů zmenší lištu na ikony, nahoru ji vrátí; po odrolování velkého nadpisu titulek ve skle nahoře
+// Smaragd 2.0 Sklo (S6, 2.3): rolování dolů lištu zúží (popisky zůstávají), nahoru ji vrátí; po odrolování velkého nadpisu titulek ve skle nahoře
 const skloTitulek = Object.assign(document.createElement("div"), { className: "sklo-titulek" });
 skloTitulek.setAttribute("aria-hidden", "true"); document.body.append(skloTitulek);
 let skloY = scrollY, skloCeka = false;
