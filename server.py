@@ -1124,9 +1124,11 @@ def plan_nacti():
 
 def plan_kdy(d, test):
     """Vrátí (položka, chyba). kdy = "RRRR-MM-DDTHH:MM" místního času, nebo null (podle pořadí)."""
-    if not isinstance(d, dict) or not isinstance(d.get("id"), str) or "kdy" not in d:
+    if not isinstance(d, dict) or not isinstance(d.get("id"), str) or ("kdy" not in d and d.get("ted") is not True):
         return None, "chybí id nebo kdy"
-    kdy = d["kdy"]
+    # „Teď“ posílá {id, ted: true} a čas dá server. Jinak čas v minulosti odmítneme: výběr data na iOS
+    # může cestou poslat mezihodnotu a Továrna by úkol spustila do 10 minut (Minie 19. 12., rozbor Výzkumu).
+    kdy = datetime.datetime.now().strftime("%Y-%m-%dT%H:%M") if d.get("ted") is True else d.get("kdy")
     if kdy is not None:
         if not isinstance(kdy, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}", kdy):
             return None, "čas není ve tvaru RRRR-MM-DDTHH:MM"
@@ -1137,8 +1139,8 @@ def plan_kdy(d, test):
         ted = datetime.datetime.now()
         if t > ted + datetime.timedelta(days=366):
             return None, "nejvýš rok dopředu"
-        if t < ted - datetime.timedelta(days=7):
-            return None, "čas je víc než týden v minulosti"
+        if d.get("ted") is not True and t < ted.replace(second=0, microsecond=0) - datetime.timedelta(minutes=1):
+            return None, "čas už minul, vyber pozdější nebo Teď"
     with ZAMEK, open(PLAN + ".lock", "w") as zamek:
         fcntl.flock(zamek, fcntl.LOCK_EX)
         with open(PLAN, encoding="utf-8") as f:

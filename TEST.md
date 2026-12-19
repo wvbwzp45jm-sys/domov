@@ -2,6 +2,46 @@
 
 Nejnovější nahoře. Zapisuje agent tester.
 
+## 19. 12. 2026 · Plán Továrny v2 (390×844 a 320×640, světlý i tmavý režim)
+
+**Výsledek: prošlo s nálezy.** Všechny klepací ovládání (list, volby času, Den a Hodina, Uložit, Bez času, Zavřít, Zpět v toastu, Escape, klepnutí vedle) fungují na ?test=1. Žádný nález nebrání použití. Nic nepřetéká (scrollWidth = šířka okna ve 390 i 320), dotykové plochy jsou ≥ 44 px, nejmenší text 14 px. Testovala jsem jen `http://127.0.0.1:8765/projekty/tovarna-plan/?test=1`, skutečný plán jsem neotevřela.
+
+### Co jsem proklikala
+
+| # | Krok | Výsledek | Poznámka |
+|---|---|---|---|
+| 1 | Oddíly na stránce | **prošlo, s odchylkou** | Teď běží · 1, Dnes a v noci · 3, Další dny · 5 (řazeno podle času), Bez času · 8 (podfáze Další, Před vydáním, Po vydání), Čeká na tebe · 2, Pro Vojtu, Hotovo · 11 (sbalené). Sekce „Na řadě“ na stránce není, viz N1. |
+| 1 | Řádek: název, kdo, vpravo čas a štítek | **prošlo** | např. „18:07 / dnes“, „8:00 / zítra“, „bez času“, „čeká na tebe“, „běží“, „hotovo“ |
+| 2 | Klepnutí na řádek otevře list zespodu | **prošlo** | u úkolu s časem: Teď, V noci, Zítra ráno, Příští týden s časem pod nimi, Den a Hodina (česky: „dnes 19. 12.“, „zítra 20. 12.“), Uložit, Bez času, Zavřít |
+| 2 | Úkol bez času | **prošlo** | list ukáže „Teď: bez času, podle pořadí“, tlačítko Bez času chybí (správně) |
+| 3 | V noci | **prošlo** | list se zavřel, úkol přeskočil do Dnes a v noci na 1:00 zítra. Toast: „Test · List zespodu jde vždy skrýt… : zítra v 1:00“ a Zpět. Zpět vrátil 18:07 dnes a původní pořadí. |
+| 4 | Jiný den a hodina + Uložit | **prošlo** | Prémiové oblohy: „zítra 20. 12.“ a „8:00“ uloženo, přesunulo se do Další dny (zítra 8:00), u řádku „nastavil Vojta“ |
+| 4 | Bez času | **prošlo** | Dalekohled přesunut do Bez času (Dnes a v noci 3 → 1, Bez času 8 → 9) |
+| 5 | Klepnutí vedle listu zavře list | **prošlo** | klepnutí nad listem (200, 40) |
+| 5 | Escape zavře list | **prošlo** | po zavření fokus zůstane na řádku |
+| 6 | Běží (Kvíz při návratu) nejde otevřít | **prošlo** | po klepnutí se list neotevřel |
+| 6 | Hotovo (sbalené, po rozbalení 11 řádků) nejde otevřít | **prošlo** | klepnutí na „Oprava: spojit jde…“ list neotevřelo |
+| 7 | Šířka 390 a 320 | **prošlo** | scrollWidth 390 / 320, žádný prvek mimo okno, sheet ve 320 × 640 se vejde bez svislého posunu (Zavřít na 572 px výšky, 44 px) |
+| 7 | Dotykové plochy | **prošlo** | všechna tlačítka a pole ≥ 44 px (volby 60 px, Uložit 44, Den a Hodina 46) |
+| 7 | Světlý a tmavý režim | **prošlo** | seznam i list čitelné, karty a tlačítka v pořádku, žádný přetok |
+
+### Nálezy
+
+- **N1 (vadí, ověřit proti zadání):** Na stránce chybí sekce **„Na řadě“**, která je ve struktuře v zadání. Místo ní jsou Dnes a v noci a Další dny. Pokud je „Na řadě“ záměr, chybí. Pokud ne, je zadání v nesouladu s appkou.
+- **N2 (vadí):** U úkolu bez času se list předvyplní na „zítra 20. 12.“ a „1:00“. Když klepneš na Uložit bez úpravy, úkol se naplánuje na zítra v 1:00, aniž by to uživatel viděl. Doporučuju předvyplnit podle „Teď“ nebo nechat Uložit neaktivní, dokud se nezvolí den.
+- **N3 (kosmetika):** Toast po volbě času při 320 px přikryje kus seznamu (přes řádky Dalekohled a Prémiové). Ve 390 px je to menší. Toast nepřekrývá otevřený list, protože ten se zavře dřív.
+- **Poznámka (není chyba):** Testovací změny se po obnovení stránky vrátí, protože ?test=1 nic neukládá. Zpět v toastu funguje hned po změně.
+
+### Snímky
+
+- `/Users/hub/kod/domov/screenshoty/2026-12-19-plan-v2-390-svetly.jpg` (390×844, světlý, seznam)
+- `/Users/hub/kod/domov/screenshoty/2026-12-19-plan-v2-390-sheet-svetly.jpg` (390×844, list se čtyřmi volbami)
+- `/Users/hub/kod/domov/screenshoty/2026-12-19-plan-v2-320-sheet.jpg` (320×640, list)
+
+Tmavý režim jsem prošla (seznam a list) a snímek nechala v chatu, ne v souboru.
+
+---
+
 ## 2026-12-19 · Týmy a agenti, Plán Továrny (390×844, světlý i tmavý režim)
 
 **Výsledek: prošlo s jedním bodem k rozhodnutí.** Plán v testovacím režimu (?test=1) funguje a mobilní rozložení je v pořádku. Otevřená otázka je, jestli má appka ve Projektech otevírat živý plán s tlačítky, která zapisují.
