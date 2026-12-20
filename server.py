@@ -11,7 +11,7 @@ a `launchctl list`; trezor jen pingne na /api/version.
 Servíruje jen soubory z povoleného seznamu (appka, vybrané projekty, design systém), nic z trezoru, rodiny ani logů.
 Výchozí adresa 127.0.0.1:8765. Do telefonů později přes Tailscale (viz NAVRH.md).
 """
-import datetime, email.utils, fcntl, glob, http.server, json, os, re, sys, threading, unicodedata, urllib.parse, uuid
+import datetime, email.utils, fcntl, glob, gzip, http.server, json, os, re, sys, threading, unicodedata, urllib.parse, uuid
 
 MINIE = os.path.expanduser(os.environ.get("MINIE", "~/minie"))
 APP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "app")
@@ -1275,6 +1275,23 @@ def plan_kdy(d, test, PLAN=PLAN):
         return pol, None
 
 
+# Komprese textových souborů (Továrna, 20. 12.: rychlejší start Mirasky). .jpg/.png/.woff2 už komprimované jsou.
+GZIP_PRIPONY = (".js", ".mjs", ".json", ".css", ".svg", ".html", ".bin", ".txt", ".md", ".webmanifest", ".xml", ".csv")
+_GZIP_CACHE = {}  # cesta -> (mtime_ns, velikost, zabalená data)
+
+
+def zabalit(p, st, data):
+    """Gzip s pamětí podle času změny, aby se velké soubory nebalily při každém požadavku."""
+    c = _GZIP_CACHE.get(p)
+    if c and c[0] == st.st_mtime_ns and c[1] == st.st_size:
+        return c[2]
+    z = gzip.compress(data, compresslevel=6, mtime=0)
+    if len(_GZIP_CACHE) > 400:
+        _GZIP_CACHE.clear()
+    _GZIP_CACHE[p] = (st.st_mtime_ns, st.st_size, z)
+    return z
+
+
 def bezpecna_cesta(koren, rel):
     """Cesta uvnitř kořene, jinak None (žádné ../ ani odkazy ven)."""
     koren = os.path.realpath(koren)
@@ -1351,15 +1368,29 @@ class Obsluha(http.server.SimpleHTTPRequestHandler):
             self._cache = "public, max-age=31536000, immutable"
         else:
             self._cache = "no-cache"
-        zmena = email.utils.formatdate(int(os.path.getmtime(p)), usegmt=True)
-        if self.headers.get("If-Modified-Since") == zmena:
+        st = os.stat(p)
+        zmena = email.utils.formatdate(int(st.st_mtime), usegmt=True)
+        gz = p.endswith(GZIP_PRIPONY) and len(data) > 1024 and "gzip" in (self.headers.get("Accept-Encoding") or "")
+        etag = 'W/"%x-%x"' % (st.st_mtime_ns, st.st_size)
+        inm = self.headers.get("If-None-Match")
+        if (inm and etag in [x.strip() for x in inm.split(",")]) or (not inm and self.headers.get("If-Modified-Since") == zmena):
             self.send_response(304)
+            self.send_header("ETag", etag)
             self.send_header("Last-Modified", zmena)
+            if p.endswith(GZIP_PRIPONY):
+                self.send_header("Vary", "Accept-Encoding")
             return self.end_headers()
+        if gz:
+            data = zabalit(p, st, data)
         self.send_response(200)
         self.send_header("Content-Type", self.guess_type(p))
         self.send_header("Content-Length", str(len(data)))
+        self.send_header("ETag", etag)
         self.send_header("Last-Modified", zmena)
+        if p.endswith(GZIP_PRIPONY):
+            self.send_header("Vary", "Accept-Encoding")
+        if gz:
+            self.send_header("Content-Encoding", "gzip")
         self.end_headers()
         self.wfile.write(data)
 
