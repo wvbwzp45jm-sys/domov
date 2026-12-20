@@ -1107,7 +1107,7 @@ async function odlozUkol(p, na) {
     const r = TEST ? { ok: true } : await fetch("/api/pripominka", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(telo) });
     if (!r.ok) throw new Error(String(r.status));
     const d = new Date(na);
-    toast(`Odloženo na ${DNY[d.getDay()]} ${d.getHours()}:${p2c(d.getMinutes())} · zapíšu do Připomínek.`, "hotovo");
+    toast(`Odloženo na ${DNY[d.getDay()]} ${d.getDate()}. ${d.getMonth() + 1}. ${d.getHours()}:${p2c(d.getMinutes())} · zapíšu do Připomínek.`, "hotovo");
     nacti();
   } catch (e) { toast("Nepodařilo se odložit, zkus to znovu.", "chyba"); }
 }
