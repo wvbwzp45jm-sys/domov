@@ -432,13 +432,14 @@ function odkazy(t0, text = esc) {
   for (const m of t.matchAll(ODKAZ)) {
     let url = m[2] || m[0], popis = m[1], konec = "";
     if (!m[2]) { konec = (/[.,;:!?]+$/.exec(url) || [""])[0]; url = url.slice(0, url.length - konec.length); popis = url.replace(/^https?:\/\/(www\.)?/, "").replace(/[/?#].*$/, ""); }
-    out += text(t.slice(i, m.index)) + `<a href="${esc(url)}" target="_blank" rel="noopener" aria-label="${esc(popis)}">${esc(popis)}</a>` + esc(konec);
+    out += text(t.slice(i, m.index)) + `<a href="${esc(url)}" target="_blank" rel="noopener" aria-label="${esc(popis)}">${zlom(popis)}</a>` + esc(konec);
     i = m.index + m[0].length;
   }
   return out + text(t.slice(i));
 }
 // Celé znění úkolu: dlouhé cesty a adresy se smí zalomit za / . _ - (jinak by v úzkém sloupci přetekly)
-const zlom = (t) => esc(t).replace(/\S{20,}/g, (w) => w.replace(/([/._-])/g, "$1<wbr>"));
+// a když ani díl mezi nimi nestačí (e-mail, doména při písmu 200 %), smí se zlomit kdekoli (Design 21. 12., Smaragd 2.4.6)
+const zlom = (t) => String(t ?? "").replace(/\S{16,}|[^\S]+|\S+/g, (w) => (w.length < 16 || !w.trim() ? esc(w) : `<span style="overflow-wrap:anywhere">${w.split(/(?<=[/._@-])/).map(esc).join("<wbr>")}</span>`));
 function ukolRadek(u, kratky) {
   const t = cisty(u.text);
   // Rozbor Výzkumu 19. 12., bod 11: úkol na 1 řádek (bez závorky s původem a datem), celý text v listu po klepnutí
