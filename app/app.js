@@ -297,10 +297,10 @@ const bezDat = () => obrazovkaStav("offline", "Minie neodpovídá", "Appka se ne
 
 // ---------- Přehled ----------
 function hlaskaPrehled() {
-  if (offline) return offlineHlaska(" vlevo").replace('class="hlaska', 'data-hlaska class="hlaska');
+  if (offline) return offlineHlaska(" cela").replace('class="hlaska', 'data-hlaska class="hlaska');
   if (!M.hlasky.length) return "";
   // Smaragd 2.4 (D37): při problému lidská věta s adresátem, --pozor, bez cest a názvů rutin; podrobnosti ve Stavu Minie
-  return `<a class="hlaska pozor vlevo" href="#minie" data-hlaska data-minie>${ik("pozor")}<span class="na-radek">Minie: ${esc(veciProVojtu())}</span>${ik("dal")}</a>`;
+  return `<a class="hlaska pozor cela" href="#minie" data-hlaska data-minie>${ik("pozor")}<span class="na-radek">Minie: ${esc(veciProVojtu())}</span>${ik("dal")}</a>`;
 }
 
 const veciProVojtu = (kratce) => { const n = M.hlasky.length;
@@ -451,8 +451,10 @@ function obrazovkaPrehled() {
   const hl = nacitani ? "" : hlaskaPrehled();
   // Smaragd 2.4 (D34, Vojta 19. 12.): Dnes → Nákup → Projekty → Hry → Dílna; technika jen v Dílně, nahoře jen stav (D37)
   const nk = kartaNakup();
-  return hlavicka("Přehled", pod, { obnovit: true }) + (hl ? vlevo(hl) : "")
-    + `<div class="mrizka">${kartaDnes()}${nk}</div>` + `<h2 class="oddil">Projekty</h2>` + dlazdice() + hry() + dilna();
+  return hlavicka("Přehled", pod, { obnovit: true })
+    // hláška a karty ve společné mřížce, aby mezi nimi byla mezera mřížky (Design 21. 12.); karty mají vlastní vnitřní,
+    // jinak by .cela přes všechny stopy zrušila auto-fit a dvě karty by na široké nezabraly každá půlku
+    + (hl ? `<div class="mrizka">${hl}<div class="mrizka cela">${kartaDnes()}${nk}</div></div>` : `<div class="mrizka">${kartaDnes()}${nk}</div>`) + `<h2 class="oddil">Projekty</h2>` + dlazdice() + hry() + dilna();
 }
 
 // Přehled ustupuje podle Smaragdu 1.3/1.10, měří začátek první karty projektů proti horní hraně lišty (ne podle velikosti okna)
@@ -461,7 +463,7 @@ function ustup() {
   const karta = $("[data-karta-dnes]", o), k1 = karta && $("[data-krok1]", karta), hl = $("[data-hlaska]", o), sh = $("[data-souhrn]", o);
   // vrátit na krok 0
   if (karta) { $$("[data-plny]", karta).forEach((a) => (a.hidden = false)); if (k1) k1.hidden = true; }
-  if (hl) hl.closest(".mrizka").hidden = false;
+  if (hl) hl.hidden = false;
   const shZ = sh && $("[data-souhrn-zaklad]", sh), shM = sh && $("[data-souhrn-minie]", sh);
   if (shZ) { shZ.dataset.text = shZ.dataset.text || shZ.textContent; shZ.textContent = shZ.dataset.text; }
   if (shM) { shM.dataset.html = shM.dataset.html ?? shM.innerHTML; shM.innerHTML = shM.dataset.html; }
@@ -473,7 +475,7 @@ function ustup() {
   let krok = 0;
   if (venku() && k1) { $$("[data-plny]", karta).forEach((a) => (a.hidden = true)); k1.hidden = false; krok = 1; }
   if (venku() && hl) {
-    hl.closest(".mrizka").hidden = true; krok = 2;
+    hl.hidden = true; krok = 2;
     // hláška ustoupí do souhrnu: „· offline“ nebo „· 1 věc pro Vojtu“ (D37)
     if (shM && (offline || M.hlasky.length)) shM.textContent = [offline ? "offline" : "", M.hlasky.length ? veciProVojtu(true) : ""].filter(Boolean).map((x) => ` · ${x}`).join("");
   }
