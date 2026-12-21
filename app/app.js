@@ -256,7 +256,7 @@ function pripravPridani(d, m) {
 function nazevUkolu(t0) {
   let t = cisty(String(t0).replace(/`[^`]*`/g, "").replace(/\*\*/g, ""));
   t = t.replace(/\bcz\.minie\.([\w-]+)/g, "$1").replace(/\s*https?:\/\/\S+/g, "");
-  const mm = /:|\. | \(| – | - /.exec(t.slice(4));
+  const mm = /:|\. (?=[^\d(])| \(| – | - /.exec(t.slice(4)); // tečka v datu „23. 12. (…)“ název neukončí
   let r = mm ? t.slice(0, 4 + mm.index) : t;
   if (r.length < 10 && mm && mm[0] === ":") r = t.split(/,|\. | \(| – /)[0];
   if ((r.match(/„/g) || []).length > (r.match(/“/g) || []).length) { const k = t.indexOf("“", r.length); r = k > 0 ? t.slice(0, k + 1) : r.split("„")[0]; }
@@ -364,15 +364,18 @@ function kartaDnes() {
   const dd = [...M.doma.dnes.map((x) => ({ cas: x.cas || "", text: x.text })), ...ak.map((a) => ({ cas: a.cas, text: akceKratce(a) })),
     ...(M.vyhryDnes || []).map((v) => ({ cas: "", text: vyhraKratce(v) }))]
     .sort((a, b) => (a.cas ? a.cas.padStart(5, "0") : "").localeCompare(b.cas ? b.cas.padStart(5, "0") : ""));
+  // Úkoly a akce zvlášť, aby počet seděl se skupinami v Úkolech (rozbor 19. 12., bod 12)
+  const druhy = [[M.doma.dnes.length, "úkol", "úkoly", "úkolů"], [ak.length, "akce", "akce", "akcí"], [(M.vyhryDnes || []).length, "výhra", "výhry", "výher"]].filter(([n]) => n);
+  const pocetDnes = `${druhy.map((x) => mnozne(...x)).join(" a ")} dnes`;
   let h = "";
   if (dd.length) {
     const kam = M.doma.dnes.length ? "#ukoly-dnes" : ak.length ? "#ukoly-kalendar" : "#souteze";
-    h += `<a class="radek" href="${kam}" data-plny><span class="na-radek"><b>${dd.length} dnes</b> · ${esc(dd.map((x) => (x.cas ? x.cas + " " : "") + x.text).join(", "))}</span>${ik("dal")}</a>`;
+    h += `<a class="radek" href="${kam}" data-plny><span class="na-radek"><b>${pocetDnes}</b> · ${esc(dd.map((x) => (x.cas ? x.cas + " " : "") + x.text).join(", "))}</span>${ik("dal")}</a>`;
   }
   if (pr.length) h += `<a class="radek prosle" href="#ukoly-proslo" data-plny><span class="na-radek"><b>${pr.length} po termínu</b> · ${esc(pr.map((x) => x.text).join(", "))}</span>${ik("dal")}</a>`;
   if (!h) h = '<p class="slabe">Dnes nic. Užij si to.</p>';
   else { // krok 1 ustupování: obojí do 1 řádku, zapne se jen když se dlaždice nevejdou
-    const sl = [dd.length ? `${dd.length} dnes` : "", pr.length ? `${pr.length} po termínu` : ""].filter(Boolean).join(" · ");
+    const sl = [dd.length ? pocetDnes : "", pr.length ? `${pr.length} po termínu` : ""].filter(Boolean).join(" · ");
     h += `<a class="radek${pr.length ? " prosle" : ""}" href="#ukoly-doma" data-krok1 hidden><span class="na-radek"><b>${sl}</b></span>${ik("dal")}</a>`;
   }
   return `<section class="karta" data-karta-dnes><h2>${ik("dnes")}Dnes <span class="stitek">${ak.length ? "z Připomínek a kalendáře" : "z Připomínek"}</span></h2>${h}</section>`;
@@ -396,6 +399,12 @@ function odkazy(t0, text = esc) {
 const zlom = (t) => esc(t).replace(/\S{20,}/g, (w) => w.replace(/([/._-])/g, "$1<wbr>"));
 function ukolRadek(u, kratky) {
   const t = cisty(u.text);
+  // Rozbor Výzkumu 19. 12., bod 11: úkol na 1 řádek (bez závorky s původem a datem), celý text v listu po klepnutí
+  if (!kratky) {
+    const radek = t.replace(/\s*\([^()]*\d{1,2}\. \d{1,2}\.[^()]*\)/g, "");
+    return `<div class="ukol${u.hotovo ? " hotovo" : ""}"><label class="zaskrt"><input type="checkbox" data-ukol="${u.i}" aria-label="Hotovo: ${esc(radek)}"${u.hotovo ? " checked" : ""}></label>`
+      + `<button type="button" class="na-radek" aria-haspopup="dialog" data-ukol-vojta="${u.i}">${esc(radek)}</button></div>`;
+  }
   return `<label class="ukol${u.hotovo ? " hotovo" : ""}"><input type="checkbox" data-ukol="${u.i}" aria-label="${esc(t)}"${u.hotovo ? " checked" : ""}>`
     + `<span${kratky ? ' class="na-radek"' : ""}>${kratky ? esc(nazevUkolu(u.text)) : odkazy(t, zlom)}</span></label>`;
 }
@@ -1012,10 +1021,12 @@ function ukaz(navigace = true) {
     // Projekt se mění přes location.replace, ne src: změna src přidá záznam do historie a gesto Zpět pak
     // v rámečku vrátí předchozí projekt pod novým nadpisem (Náhledy ukazovaly Knihy). Porovnává se skutečná adresa rámečku.
     const u = `/projekty/${cesta.split("/").map(encodeURIComponent).join("/")}/`;
+    let dotaz = "";
+    if (k === "tovarna" && cesta.endsWith("/mirasky-hra")) try { if (!localStorage.getItem("sit:_sit:mirasky:jazyk")) dotaz = "?lang=cs"; } catch (e) { dotaz = "?lang=cs"; }
     let kde = ""; try { kde = r.contentWindow.location.pathname; } catch (e) { /* jiný původ */ }
     if (r.dataset.k !== cesta || !kde.startsWith(u)) {
       r.dataset.k = cesta; r.title = nazev;
-      try { r.contentWindow.location.replace(u); } catch (e) { r.src = u; }
+      try { r.contentWindow.location.replace(u + dotaz); } catch (e) { r.src = u + dotaz; }
     }
   }
   if (UROVEN2.has(cil)) {
@@ -1032,7 +1043,9 @@ function ukaz(navigace = true) {
   if (navigace) {
     const kotva = cil === "ukoly" && !["ukoly", "ukoly-vojta", "ukoly-doma"].includes(h) && document.getElementById(h);
     // Návrat z detailu vrátí obrazovku na místo, kde byla; jinak nahoru
-    if (kotva && kotva.offsetParent) kotva.scrollIntoView(); else scrollTo(0, zmena && UROVEN2.has(aktualni) && !UROVEN2.has(cil) && POZICE[cil] ? POZICE[cil] : 0);
+    // Skupina vidět už na první obrazovce → zůstat nahoře (rozbor 19. 12., bod 12: Úkoly se otevíraly odscrollované)
+    const dole = kotva && kotva.offsetParent && kotva.getBoundingClientRect().top + scrollY > innerHeight * 0.6;
+    if (dole) kotva.scrollIntoView(); else scrollTo(0, zmena && UROVEN2.has(aktualni) && !UROVEN2.has(cil) && POZICE[cil] ? POZICE[cil] : 0);
     if (zmena && aktualni) { const h1 = $(`[data-obrazovka="${cil}"] h1`); if (h1) h1.focus({ preventScroll: true }); }
   }
   if (!UROVEN2.has(cil)) predchozi = cil;
@@ -1119,6 +1132,16 @@ function otevriAkceUkolu(id) {
   $(".list", o).innerHTML = h + '<div class="akce-dole"><button class="tlacitko plne" type="button" data-zavrit>Zavřít</button></div>';
   otevriList(); o.dataset.z = ""; $("button", $(".list", o)).focus();
 }
+function otevriUkolVojty(i) {
+  const u = D && D.ukoly_vojta && D.ukoly_vojta[i]; if (!u) return;
+  AKCE_U = null;
+  const pod = [u.kde, u.od].map(cisty).filter(Boolean).join(" · ");
+  const o = $("#list");
+  $(".list", o).innerHTML = `<h2 id="list-nadpis" class="na-dva-radky">${esc(nazevUkolu(u.text))}</h2><p>${odkazy(cisty(u.text), zlom)}</p>${pod ? `<p class="slabe">${zlom(pod)}</p>` : ""}`
+    + (u.hotovo ? "" : `<button type="button" class="radek" data-vojta-hotovo="${i}">${ik("hotovo")}<span>Hotovo</span></button>`)
+    + '<div class="akce-dole"><button class="tlacitko plne" type="button" data-zavrit>Zavřít</button></div>';
+  otevriList(); o.dataset.z = ""; $("button", $(".list", o)).focus();
+}
 async function odlozUkol(p, na) {
   zavriList();
   try {
@@ -1133,6 +1156,15 @@ async function odlozUkol(p, na) {
 document.addEventListener("click", (ev) => {
   const t = ev.target.closest && ev.target.closest("[data-akce-ukolu]");
   if (t) { ev.stopPropagation(); otevriAkceUkolu(t.dataset.akceUkolu); return; } // bez toastu „proč vypnuto“, list to řekne sám
+  const uv = ev.target.closest && ev.target.closest("[data-ukol-vojta]");
+  if (uv) { ev.stopPropagation(); otevriUkolVojty(+uv.dataset.ukolVojta); return; }
+  const vh = ev.target.closest && ev.target.closest("[data-vojta-hotovo]");
+  if (vh) {
+    zavriList();
+    const inp = $(`input[data-ukol="${vh.dataset.vojtaHotovo}"]`);
+    if (inp && !inp.disabled) { inp.checked = true; inp.dispatchEvent(new Event("change", { bubbles: true })); }
+    return;
+  }
   if (!AKCE_U || $("#list").hidden) return;
   const o = ev.target.closest("[data-odlozit]"); if (o) return odlozUkol(AKCE_U, o.dataset.odlozit);
   if (ev.target.closest("[data-jiny-den]")) { const j = $("[data-jiny]"); j.hidden = false; $("[data-jiny-datum]", j).focus(); return; }
@@ -1221,7 +1253,7 @@ document.addEventListener("click", (ev) => {
   // Zpět v projektu: když je rámeček hlouběji než na úvodu projektu (náhled z Továrny), vrátí se na úvod projektu, ne na Projekty.
   const zp = t.closest('[data-obrazovka="projekt"] [data-zpet]');
   if (zp) {
-    const r = $("[data-ramec]"), u = `/projekty/${encodeURIComponent(r.dataset.k || "")}/`;
+    const r = $("[data-ramec]"), u = `/projekty/${(r.dataset.k || "").split("/").map(encodeURIComponent).join("/")}/`; // hry mají lomítko (tovarna/mirasky-hra)
     let kde = ""; try { kde = r.contentWindow.location.pathname; } catch (e) { /* jiný původ */ }
     // i když rámeček přešel do jiné složky (Plány → plán oblasti v tovarna-plan), vrátí se na úvod projektu
     if (r.dataset.k && kde && kde !== u && kde.startsWith("/projekty/")) { ev.preventDefault(); try { r.contentWindow.location.replace(u); } catch (e) { r.src = u; } return; }
