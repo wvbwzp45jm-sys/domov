@@ -126,9 +126,10 @@ Domov bere `/design-system/` (tokeny.css, komponenty.css, ikony) přímo z `~/mi
 ## Rozbor Výzkumu, body 10–12 (21. 12., cache v55)
 Pro Vojtu na 1 řádek (celý text a Hotovo v listu), Úkoly se otevřou nahoře, počet dnes zvlášť úkoly a akce, Mirasky s `?lang=cs`, ‹ z her napoprvé. Plán Továrny: štítek projektu a souhrn. Odpovědi tlačítky (v57, Vojta 21. 12. „Ano, bez peněz a účtů“): jen sekce 0 s dovětkem `| odpovědi: …`, server zakazuje peníze, účty, přístupy, vydání a správce (ODPOVEDI_ZAKAZ), stopa v data/odpovedi-domov.jsonl.
 
-## Přehled podle osoby (21. 12., v58, Vojta ano, mění D34)
+## Přehled podle osoby (21. 12., v59, Vojta ano, mění D34)
 
 - Volba Anička / Vojta / Společný platí na zařízení (localStorage `domov-osoba`), změna dole na Přehledu v „Tohle zařízení“. Bez volby je společný Přehled s výzvou nahoře.
 - Karta Pro tebe: Vojta Čeká na tebe a Soutěže, Anička Soutěže; prázdná se neukáže. Anička nemá hlášku pro Vojtu, Hry ani Dílnu.
 - Vojta na 390 × 844: hláška Minie ustoupí (`ustup()`), v hlavičce zůstane „1 věc pro Vojtu“.
-- Neověřeno: Safari a skutečný telefon.
+- Soutěže v Pro tebe jen z čerstvých dat (`M.ukony.stary`) a bez prošlých; jinak se řádek vynechá.
+- Prošlo 320, 390, 1280 px při 100 a 200 % písma. Neověřeno: Safari a skutečný telefon.

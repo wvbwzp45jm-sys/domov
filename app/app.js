@@ -307,7 +307,8 @@ function kartaProTebe() {
   if (nacitani || (osobaP !== "a" && osobaP !== "v")) return "";
   const r = [], radek = (kam, b, t) => `<a class="radek" href="${kam}"><span class="na-radek"><b>${b}</b> · ${esc(t)}</span>${ik("dal")}</a>`;
   if (osobaP === "v" && (M.otevrene || []).length) r.push(radek("#ukoly-vojta", "Čeká na tebe", mnozne(M.otevrene.length, "věc", "věci", "věcí")));
-  const u = M.ukony ? M.ukony[osobaP.toUpperCase()] : [];
+  // jen čerstvá data a běžící termíny (Design 21. 12.): stará nebo chybějící řádek vynechají, nic se neodhaduje
+  const u = M.ukony && !M.ukony.stary ? M.ukony[osobaP.toUpperCase()].filter((x) => x.kdy >= new Date()) : [];
   if (u.length) {
     const dni = Math.round((den0(u[0].kdy.getFullYear(), u[0].kdy.getMonth() + 1, u[0].kdy.getDate()) - M.ted) / 864e5);
     r.push(radek("#souteze", "Soutěže", `${u.length}, první ${dni <= 0 ? "dnes" : dni === 1 ? "zítra" : `do ${u[0].kdy.getDate()}. ${u[0].kdy.getMonth() + 1}.`}`));
@@ -322,7 +323,7 @@ function otevriOsoby() {
     + Object.entries(OSOBY_P).map(([k, [n]]) => `<button type="button" class="radek" data-osoba-p="${k}"${k === osobaP ? ' aria-current="true"' : ""}>${ik(k === "s" ? "domacnost" : "profil")}<span>${n}</span>${k === osobaP ? `<span class="vpravo">${ik("hotovo")}</span>` : ""}</button>`).join("")
     + '<div class="akce-dole"><button class="tlacitko plne" type="button" data-zavrit>Zavřít</button></div>';
   history.scrollRestoration = "manual"; // zavření listu (krok historie) jinak po volbě vrátí stránku dolů
-  otevriList(); o.dataset.z = ""; $("#list-nadpis").focus();
+  otevriList(); o.dataset.z = "osoba"; $("#list-nadpis").focus();
 }
 function vyberOsobu(k) {
   osobaP = k;
@@ -1017,6 +1018,7 @@ const UROVEN2 = new Set(["souteze", "majetek", "minie", "projekt"]);
 function vykresli() {
   const otevrene = new Set($$("details[open][data-klic]").map((x) => x.dataset.klic));
   const pp = $("[data-pridat-text]"), ppFokus = !!pp && document.activeElement === pp;
+  const osobaFokus = !!document.activeElement && document.activeElement.matches("[data-zmenit-osobu]"); // nová data nesmí sebrat fokus
   M = D ? priprav(D) : null;
   for (const [id, fn] of Object.entries(OBRAZOVKY)) {
     const el = $(`[data-obrazovka="${id}"]`);
@@ -1028,6 +1030,7 @@ function vykresli() {
   $$("details[data-klic]").forEach((x) => { if (otevrene.has(x.dataset.klic)) x.open = true; });
   const pole = $("[data-hledat]"); if (pole && hledano) { pole.value = hledano; filtruj(); }
   const pp2 = $("[data-pridat-text]"); if (pp2 && ppFokus && !pp2.disabled) { pp2.focus({ preventScroll: true }); pp2.setSelectionRange(pp2.value.length, pp2.value.length); }
+  if (osobaFokus) { const r = $("[data-zmenit-osobu]"); if (r) r.focus({ preventScroll: true }); }
   ukaz(false);
 }
 
@@ -1338,6 +1341,7 @@ addEventListener("popstate", () => { if (!(history.state && history.state.list))
 function skryjList() {
   const o = $("#list"); if (o.hidden) return;
   o.hidden = true;
+  if (o.dataset.z === "osoba") { const r = $('[data-obrazovka="prehled"] [data-zmenit-osobu]'); if (r) r.focus({ preventScroll: true }); return; }
   const z = $(`[data-list="${o.dataset.z}"]`); if (z) z.focus();
 }
 document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") zavriList(); });
