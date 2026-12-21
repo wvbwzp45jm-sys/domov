@@ -185,9 +185,13 @@ function priprav(d) {
     if (m.kal) kalendarBezZdvojeni(m.kal, [...doma.proslo, ...doma.dnes, ...doma.tyden, ...doma.pozdeji]);
     m.doma = doma; m.pocetDoma = Object.values(doma).reduce((s, v) => s + v.length, 0);
     const n = roztrid(["Nákupy"]);
-    m.nakupy = { proslo: n.proslo, termin: [...n.dnes, ...n.tyden, ...n.pozdeji], bez: n.bez };
-    m.pocetNakupy = n.proslo.length + m.nakupy.termin.length + n.bez.length;
     pripravPridani(d, m);
+    // Nákupy rozdělené jen v zobrazení (Vojta 20. 12. „udělej, ano“, Design 20. 12.); Připomínky se nemění.
+    m.nakupy = { obchod: [], svatba: [], ostatni: [] };
+    for (const [pole, prosle] of [[n.proslo, true], [[...n.dnes, ...n.tyden, ...n.pozdeji, ...n.bez], false]])
+      for (const p of pole) { p.prosle = prosle; m.nakupy[zaradNakup(p, m.zDomova)].push(p); }
+    m.pocetNakupy = m.nakupy.obchod.length; // karta Nákup a souhrn počítají jen Do obchodu
+    m.pocetNakupyVse = m.nakupy.obchod.length + m.nakupy.svatba.length + m.nakupy.ostatni.length;
   } catch (e) { m.chyby.add("pripominky"); }
 
   if (Array.isArray(d.ukoly_vojta)) {
@@ -219,6 +223,16 @@ const vsechnyH2 = (klic, n, al) => `<button class="tlacitko" type="button" data-
 // Duplicita: bez velikosti písmen, emoji a nadbytečných mezer (stejně jako server); u podúkolu i jen poslední část.
 const normNakup = (t) => cisty(t).toLocaleLowerCase("cs");
 const velke = (t) => t.charAt(0).toLocaleUpperCase("cs") + t.slice(1);
+// Zařazení položky Nákupů (Design 20. 12.): svatba a ostatní jen podle jasných slov, nejisté a přidané z Domova do obchodu.
+const NAKUP_SVATBA = /obřad|svate?b|\bdj\b|prstýnk|fotokout|kniha hostů|jmenovk|první tanec|dortu|přípitek|formulář|cedul|do klopy|pro mamky|tradice|focení|fotografk|kahoot|tetovačk|o půlnoci|slovníček|na stránky/i;
+const NAKUP_OSTATNI = /^(naplánovat|ani - prodat|sazka|když |vánoce$|\d{4} nákupy$)|babi filmy|^fotky|kája kubíková/i;
+function zaradNakup(p, zDomova) {
+  const t = (p.nad ? p.nad + " › " : "") + p.text;
+  if (zDomova && zDomova.has(normNakup(p.text))) return "obchod";
+  if (NAKUP_SVATBA.test(t)) return "svatba";
+  if (NAKUP_OSTATNI.test(t)) return "ostatni";
+  return "obchod";
+}
 function pripravPridani(d, m) {
   m.pridat = d.pripominky_pridat === true;
   m.nakupyNorm = new Set();
@@ -226,6 +240,7 @@ function pripravPridani(d, m) {
     m.nakupyNorm.add(normNakup(x.text)); m.nakupyNorm.add(normNakup(String(x.text).split(" › ").pop()));
   }
   const fr = Array.isArray(d.pripominky_fronta) ? d.pripominky_fronta : [];
+  m.zDomova = new Set(fr.filter((x) => x && x.op === "pridat" && x.text).map((x) => normNakup(cisty(x.text))));
   const zrusene = new Set(fr.filter((x) => x && x.op === "zrusit").map((x) => x.klic));
   for (const [k, x] of PRIDANE_MISTNI) if (x.zruseno) zrusene.add(k);
   const pol = new Map();
@@ -466,13 +481,15 @@ function radekCteni(p, prosle) {
   return `<div class="radek${prosle ? " prosle" : ""}"><span>${odkazy(p.text)}${nad}</span><span class="vpravo">${esc(vpravo)}</span></div>`;
 }
 // Skupina seznamu (Smaragd Seznam): .oddil + karta. Víc než 15 řádků: prvních 10 a zbytek sbalený v „Dalších n“.
-function skupina(nazev, klic0, radky, sbalit = false) {
+// Sbalená skupina může nést dovětek k počtu („ · 2 po termínu“), aby termín ve sbalené skupině nezapadl.
+function skupina(nazev, klic0, radky, sbalit = false, dovetek = "") {
   const pocet = radky.length, klic = esc(klic0); if (!pocet) return "";
   const obsah = pocet > 15 && !sbalit ? radky.slice(0, 10).join("") + `<details data-klic="${klic}-dalsi"><summary>Dalších ${pocet - 10}</summary>${radky.slice(10).join("")}</details>` : radky.join("");
-  if (sbalit) return `<section id="${klic}"><div class="karta"><details data-klic="${klic}"><summary>${esc(nazev)} (${pocet})</summary>${obsah}</details></div></section>`;
+  if (sbalit) return `<section id="${klic}"><div class="karta"><details data-klic="${klic}"><summary data-nazev="${esc(nazev)}" data-dovetek="${esc(dovetek)}">${esc(nazev)} (${pocet})${esc(dovetek)}</summary>${obsah}</details></div></section>`;
   return `<section id="${klic}"><h3 class="oddil" data-nazev="${esc(nazev)}">${esc(nazev)} (${pocet})</h3><div class="karta">${obsah}</div></section>`;
 }
-const skCteni = (pol, nazev, klic, prosle = false, sbalit = false) => skupina(nazev, klic, pol.map((p) => (M.zapis ? radekPripominka(p, prosle) : radekCteni(p, prosle))), sbalit);
+const skCteni = (pol, nazev, klic, prosle = false, sbalit = false, dovetek = "") => skupina(nazev, klic, pol.map((p) => (M.zapis ? radekPripominka(p, prosle || !!p.prosle) : radekCteni(p, prosle || !!p.prosle))), sbalit, dovetek);
+const poTerminu = (pol) => { const k = pol.filter((p) => p.prosle).length; return k ? ` · ${k} po termínu` : ""; };
 
 // ---------- Featura 1: řádek sdílené Připomínky k odškrtnutí (Smaragd .ukol s .na-dva-radky) ----------
 // Bez id (položka z kalendáře, starší export) je zaškrtávátko vypnuté, aby v jednom seznamu byl jeden typ řádku.
@@ -577,7 +594,7 @@ function obrazovkaNakupy() {
   let pod = "", telo;
   if (nacitani) telo = '<p class="slabe"><span class="kostra kratka"></span></p>' + kostraKarta("Nákupy", "nakupy", 5);
   else if (M.chyby.has("pripominky")) { pod = "z Připomínek"; telo = obrazovkaStav("chyba", "Nákupní seznam se nenačetl", "Zkusím to znovu při obnovení. Seznam máš i v Připomínkách.", { cas: naposledy() }); }
-  else if (!M.pocetNakupy) {
+  else if (!M.pocetNakupyVse) {
     pod = "z Připomínek";
     const nahore = M.pridat ? hlaskyPridani() + polePridat() : "";
     telo = (nahore ? vlevo(`<div class="vlevo">${nahore}</div>`) : "") + (M.pridane && M.pridane.length ? `<div class="mrizka">${skupinaPridane()}</div>` : "")
@@ -587,12 +604,12 @@ function obrazovkaNakupy() {
     const n = M.nakupy, c = casZ(String(D.export_cas || "").replace(" ", "T"));
     pod = M.zapis ? `${mnozne(M.pocetNakupy, "položka", "položky", "položek")} ${popisekPripominek("").replace(/^(?! )/, "· ")}`
       : `${mnozne(M.pocetNakupy, "položka", "položky", "položek")} · jen ke čtení${c ? ` · stav z ${c}` : ""}`;
-    const hledat = M.pocetNakupy >= 50 ? '<label class="pole"><span>Hledat v nákupech</span><input type="search" placeholder="např. kapesníky" data-hledat autocomplete="off"></label>' : "";
-    const vse = n.bez.map((p) => p.text).join(" ").toLowerCase();
-    const poz = ["dj", "prstýnky", "obřad"].some((k) => vse.includes(k)) ? '<p class="slabe">V seznamu jsou zatím i svatba a úkoly. Rozdělení v Připomínkách čeká na vaše OK.</p>' : "";
+    const hledat = M.pocetNakupyVse >= 50 ? '<label class="pole"><span>Hledat v nákupech</span><input type="search" placeholder="např. kapesníky" data-hledat autocomplete="off"></label>' : "";
+    const poz = M.pocetNakupy ? "" : '<p class="slabe">Do obchodu teď nic nechybí.</p>';
     const chz = (M.zapis ? hlaskyZapisu(["Nákupy"]) : "") + hlaskyPridani(), pp = polePridat();
     telo = (poz || hledat || chz || pp ? vlevo(`<div class="vlevo">${chz}${poz}${hledat}${pp}</div>`) : "") + '<div class="mrizka" data-skupiny>'
-      + skupinaPridane() + skCteni(n.proslo, "Po termínu", "nakupy-proslo", true) + skCteni(n.termin, "S termínem", "nakupy-termin") + skCteni(n.bez, "Bez termínu", "nakupy-bez")
+      + skupinaPridane() + skCteni(n.obchod, "Do obchodu", "nakupy-obchod")
+      + skCteni(n.svatba, "Svatba", "nakupy-svatba", false, true, poTerminu(n.svatba)) + skCteni(n.ostatni, "Ostatní", "nakupy-ostatni", false, true, poTerminu(n.ostatni))
       + '</div><div class="mrizka" data-nic hidden><div class="karta vlevo"><div class="prazdne" role="status"><b>Nic takového v seznamu není.</b>Zkus jiné slovo.</div></div></div>';
   }
   const ro = !nacitani && rohlikText();
@@ -604,12 +621,14 @@ function filtruj() {
   const q = (hledano = pole.value).trim().toLowerCase(); let n = 0;
   $$("[data-skupiny] .radek, [data-skupiny] .ukol", o).forEach((r) => { const v = !q || r.textContent.toLowerCase().includes(q); r.hidden = !v; n += v; });
   $$("[data-skupiny] section", o).forEach((s) => {
-    const k = $$(".radek, .ukol", s).filter((r) => !r.hidden).length, h3 = $("h3[data-nazev]", s);
+    const k = $$(".radek, .ukol", s).filter((r) => !r.hidden).length, h = $("h3[data-nazev], summary[data-nazev]", s);
     s.hidden = !!q && !k;
-    if (h3) h3.textContent = `${h3.dataset.nazev} (${q ? k : $$(".radek, .ukol", s).length})`;
+    if (h) h.textContent = `${h.dataset.nazev} (${q ? k : $$(".radek, .ukol", s).length})${q ? "" : h.dataset.dovetek || ""}`;
   });
   $$("[data-skupiny] details", o).forEach((x) => {
-    if (q) x.open = true;
+    // hledání otevře sbalenou skupinu; po smazání dotazu se vrátí, jak byla
+    if (q) { if (!x.hasAttribute("data-pred")) x.setAttribute("data-pred", x.open ? "1" : "0"); x.open = true; }
+    else if (x.hasAttribute("data-pred")) { x.open = x.getAttribute("data-pred") === "1"; x.removeAttribute("data-pred"); }
     const su = $(":scope > summary", x); if (su && x.dataset.klic.endsWith("-dalsi")) su.hidden = !!q;
   });
   $("[data-nic]", o).hidden = n > 0;
