@@ -415,13 +415,80 @@ def ukoly_vojta():
             continue
         m = re.match(r"^- \[( |x)\] (.*)$", r)
         if m:
-            casti = [c.strip() for c in m.group(2).split("|")]
-            out.append({"skupina": sk, "text": casti[0], "kde": casti[1] if len(casti) > 1 else "",
+            vse = [c.strip() for c in m.group(2).split("|")]
+            casti = [c for c in vse if not c.startswith(("odpovědi:", "odpověď:"))]
+            out.append({"odpovedi": odpovedi_moznosti(sk, m.group(2)) if m.group(1) == " " else [],
+                        "odpoved": next((c[len("odpověď:"):].strip() for c in vse if c.startswith("odpověď:")), ""),
+                        "skupina": sk, "text": casti[0], "kde": casti[1] if len(casti) > 1 else "",
                         "od": casti[2] if len(casti) > 2 else "", "hotovo": m.group(1) == "x"})
     return out
 
 
 ZAMEK = threading.Lock()
+
+
+# ---------- Odpovědi tlačítky v Pro Vojtu (Vojta 21. 12. 2026: „Ano, bez peněz a účtů“) ----------
+# Otázka je musí mít výslovně zapsané: „- [ ] text | kde | od | odpovědi: ano / ne“ a být v sekci 0.
+# Druhá pojistka: text o penězích, účtech, přístupech, vydání nebo krocích správce tlačítka nedostane ani se značkou.
+ODPOVEDI_ZAKAZ = re.compile(
+    r"pen[íě]z|\bplat(it|b|eb|íš)|předplat|zaplat|\bkč\b|[$€]|\beur\b|\bcen[auyo]\b|koup|kupuj|nákup(y|u|ů|em)\b|nakup|objedn|"
+    r"úč(et|t)|hesl|přihláš|přístup|oprávněn|klíč|token|schval|kód(u|y|em)? (pro|z)|sudo|správc|\broot|admin|/library/|hlídač|trezor|"
+    r"vydán|vydat|publik|zveřejn|app store|google play|testflight|play console|reklam|admob|banner|smlouv|právn|licenc|faktur|daň|bank|pojišt",
+    re.I)
+ODPOVEDI_LOG = "data/odpovedi-domov.jsonl"
+
+
+def odpovedi_moznosti(sekce, radek):
+    """Možnosti tlačítek pro řádek úkolu, nebo [] (v nejistotě vždy [])."""
+    if not re.match(r"0\.", sekce) or ODPOVEDI_ZAKAZ.search(radek):
+        return []
+    zn = [c.strip()[len("odpovědi:"):] for c in radek.split("|") if c.strip().startswith("odpovědi:")]
+    if len(zn) != 1:
+        return []
+    m = [x.strip() for x in zn[0].split(" / ")]
+    return m if 2 <= len(m) <= 4 and len(set(m)) == len(m) and all(0 < len(x) <= 60 for x in m) else []
+
+
+def odpovez(d, test=False):
+    """Zapíše odpověď z Domova k otázce v sekci 0 (řádek odškrtne, přidá odpověď, čas a původ), nebo ji vrátí zpět."""
+    text, volba, zpet = str(d["text"]), str(d["odpoved"]), d.get("zpet") is True
+    p = os.path.join(MINIE, "data/ukoly-vojta.md")
+    ted = datetime.datetime.now()
+    with ZAMEK:
+        with open(p, encoding="utf-8") as f:
+            radky = f.read().split("\n")
+        sk = ""
+        for i, r in enumerate(radky):
+            if r.startswith("## "):
+                sk = r[3:].strip()
+            m = re.match(r"^- \[( |x)\] (.*)$", r)
+            if not m or m.group(2).split("|")[0].strip() != text:
+                continue
+            if zpet:
+                v = re.match(r"^- \[x\] (.*) \| odpověď: (.*) \(z Domova [^()|]*\)$", r)
+                if not v or v.group(2) != volba:
+                    continue
+                radky[i] = "- [ ] " + v.group(1)
+                break
+            if m.group(1) != " ":
+                continue
+            if volba not in odpovedi_moznosti(sk, m.group(2)):
+                return "tahle otázka tlačítka nemá"
+            radky[i] = "- [x] %s | odpověď: %s (z Domova %d. %d. %d %d:%02d)" % (
+                m.group(2), volba, ted.day, ted.month, ted.year, ted.hour, ted.minute)
+            break
+        else:
+            return "otázka nenalezena"
+        if test:
+            return None
+        # nejdřív stopa, pak změna: souhlas nesmí vzniknout bez záznamu
+        with open(os.path.join(MINIE, ODPOVEDI_LOG), "a", encoding="utf-8") as f:
+            f.write(json.dumps({"cas": ted.isoformat(timespec="seconds"), "zdroj": "Domov", "op": "zpet" if zpet else "odpoved",
+                                "otazka": text, "odpoved": volba}, ensure_ascii=False) + "\n")
+        with open(p + ".tmp", "w", encoding="utf-8") as f:
+            f.write("\n".join(radky))
+        os.replace(p + ".tmp", p)
+    return None
 
 
 def odskrtni(text, hotovo):
@@ -433,7 +500,14 @@ def odskrtni(text, hotovo):
         for i, r in enumerate(radky):
             m = re.match(r"^- \[( |x)\] (.*)$", r)
             if m and m.group(2).split("|")[0].strip() == text:
-                radky[i] = "- [%s] %s" % ("x" if hotovo else " ", m.group(2))
+                zbytek = m.group(2)
+                o = None if hotovo else re.search(r" \| odpověď: (.*) \(z Domova [^()|]*\)$", zbytek)
+                if o:  # znovu otevřená otázka nesmí dál nést starou odpověď
+                    zbytek = zbytek[:o.start()]
+                    with open(os.path.join(MINIE, ODPOVEDI_LOG), "a", encoding="utf-8") as f:
+                        f.write(json.dumps({"cas": datetime.datetime.now().isoformat(timespec="seconds"), "zdroj": "Domov", "op": "zpet",
+                                            "otazka": text, "odpoved": o.group(1)}, ensure_ascii=False) + "\n")
+                radky[i] = "- [%s] %s" % ("x" if hotovo else " ", zbytek)
                 tmp = p + ".tmp"
                 with open(tmp, "w", encoding="utf-8") as f:
                     f.write("\n".join(radky))
@@ -1399,7 +1473,7 @@ class Obsluha(http.server.SimpleHTTPRequestHandler):
 
     def do_POST(self):
         cesta = urllib.parse.urlsplit(self.path).path
-        if cesta not in ("/api/ukol", "/api/knihy", "/api/pripominka", "/api/souteze", "/api/plan"):
+        if cesta not in ("/api/ukol", "/api/odpoved", "/api/knihy", "/api/pripominka", "/api/souteze", "/api/plan"):
             return self.send_error(405)
         # Jen z vlastní stránky: JSON a Origin (pokud je) ze stejného hostitele.
         origin = self.headers.get("Origin")
@@ -1410,6 +1484,9 @@ class Obsluha(http.server.SimpleHTTPRequestHandler):
         try:
             n = int(self.headers.get("Content-Length") or 0)
             d = json.loads(self.rfile.read(min(n, 50_000)) or b"{}")
+            if cesta == "/api/odpoved":
+                chyba = odpovez(d, "test=1" in urllib.parse.urlsplit(self.path).query.split("&"))
+                return self.json({"ok": not chyba, **({"chyba": chyba} if chyba else {})}, 400 if chyba else 200)
             if cesta == "/api/knihy":
                 ok = knihy_zapis(str(d["path"]), str(d["op"]), d["data"])
                 return self.json({"ok": ok}, 200 if ok else 400)

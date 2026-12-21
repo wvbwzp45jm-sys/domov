@@ -1138,11 +1138,25 @@ function otevriUkolVojty(i) {
   const u = D && D.ukoly_vojta && D.ukoly_vojta[i]; if (!u) return;
   AKCE_U = null;
   const pod = [u.kde, u.od].map(cisty).filter(Boolean).join(" · ");
-  const o = $("#list");
+  const o = $("#list"), od = (!u.hotovo && u.odpovedi) || [];
+  // Odpovědi tlačítky (Vojta 21. 12.: „Ano, bez peněz a účtů“); které otázky je mají, rozhoduje server
+  const volby = od.length ? `<p class="slabe">${offline ? "Jsi offline, odpovědět půjde po spojení s Macem." : "Odpověď platí jako Vojtův souhlas."}</p><div class="tlacitka">`
+    + od.map((x, j) => `<button type="button" class="tlacitko" data-odpoved="${j}" data-odpoved-u="${i}"${offline ? " disabled" : ""}>${esc(x)}</button>`).join("") + "</div>" : "";
   $(".list", o).innerHTML = `<h2 id="list-nadpis" class="na-dva-radky">${esc(nazevUkolu(u.text))}</h2><p>${odkazy(cisty(u.text), zlom)}</p>${pod ? `<p class="slabe">${zlom(pod)}</p>` : ""}`
-    + (u.hotovo ? "" : `<button type="button" class="radek" data-vojta-hotovo="${i}">${ik("hotovo")}<span>Hotovo</span></button>`)
+    + (u.odpoved ? `<p><b>Odpověď:</b> ${esc(u.odpoved)}</p>` : "") + volby
+    + (u.hotovo || volby ? "" : `<button type="button" class="radek" data-vojta-hotovo="${i}">${ik("hotovo")}<span>Hotovo</span></button>`)
     + '<div class="akce-dole"><button class="tlacitko plne" type="button" data-zavrit>Zavřít</button></div>';
   otevriList(); o.dataset.z = ""; $("button", $(".list", o)).focus();
+}
+async function odpovezVojta(u, volba, zpet = false) {
+  zavriList();
+  try {
+    const r = await fetch("/api/odpoved" + (TEST ? "?test=1" : ""), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: u.text, odpoved: volba, zpet }) });
+    if (!r.ok) throw new Error(String(r.status));
+    await nacti();
+    if (zpet) toast("Vráceno, otázka zase čeká.");
+    else toast(`Odpověď zapsaná: ${volba}`, "hotovo", { text: "Vrátit", fn: () => odpovezVojta(u, volba, true) });
+  } catch (e) { toast(zpet ? "Nepodařilo se vrátit, zkus to znovu." : "Odpověď se nezapsala, zkus to znovu.", "chyba"); }
 }
 async function odlozUkol(p, na) {
   zavriList();
@@ -1160,6 +1174,8 @@ document.addEventListener("click", (ev) => {
   if (t) { ev.stopPropagation(); otevriAkceUkolu(t.dataset.akceUkolu); return; } // bez toastu „proč vypnuto“, list to řekne sám
   const uv = ev.target.closest && ev.target.closest("[data-ukol-vojta]");
   if (uv) { ev.stopPropagation(); otevriUkolVojty(+uv.dataset.ukolVojta); return; }
+  const vo = ev.target.closest && ev.target.closest("[data-odpoved]");
+  if (vo) { const u = D.ukoly_vojta[+vo.dataset.odpovedU]; if (u && !vo.disabled) odpovezVojta(u, u.odpovedi[+vo.dataset.odpoved]); return; }
   const vh = ev.target.closest && ev.target.closest("[data-vojta-hotovo]");
   if (vh) {
     zavriList();

@@ -125,4 +125,4 @@ Domov bere `/design-system/` (tokeny.css, komponenty.css, ikony) přímo z `~/mi
   - Soutěže v nejhorší den: 390 1,95 (130 % 2,35), 360 2,14 (2,58); šipka na středu řádku (0,0 px), `.vpravo` končí 12 px před ní.
 
 ## Rozbor Výzkumu, body 10–12 (21. 12., cache v55)
-Pro Vojtu na 1 řádek (celý text a Hotovo v listu), Úkoly se otevřou nahoře, počet dnes zvlášť úkoly a akce, Mirasky s `?lang=cs`, ‹ z her napoprvé. Plán Továrny: štítek projektu a souhrn. Čeká: odpovědi tlačítky A/B/C (rozhodne Vojta, protože by platily jako jeho souhlas).
+Pro Vojtu na 1 řádek (celý text a Hotovo v listu), Úkoly se otevřou nahoře, počet dnes zvlášť úkoly a akce, Mirasky s `?lang=cs`, ‹ z her napoprvé. Plán Továrny: štítek projektu a souhrn. Odpovědi tlačítky (v57, Vojta 21. 12. „Ano, bez peněz a účtů“): jen sekce 0 s dovětkem `| odpovědi: …`, server zakazuje peníze, účty, přístupy, vydání a správce (ODPOVEDI_ZAKAZ), stopa v data/odpovedi-domov.jsonl.
