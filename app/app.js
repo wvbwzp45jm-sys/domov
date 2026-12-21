@@ -607,10 +607,10 @@ function obrazovkaNakupy() {
     const hledat = M.pocetNakupyVse >= 50 ? '<label class="pole"><span>Hledat v nákupech</span><input type="search" placeholder="např. kapesníky" data-hledat autocomplete="off"></label>' : "";
     const poz = M.pocetNakupy ? "" : '<p class="slabe">Do obchodu teď nic nechybí.</p>';
     const chz = (M.zapis ? hlaskyZapisu(["Nákupy"]) : "") + hlaskyPridani(), pp = polePridat();
-    telo = (poz || hledat || chz || pp ? vlevo(`<div class="vlevo">${chz}${poz}${hledat}${pp}</div>`) : "") + '<div class="mrizka" data-skupiny>'
+    telo = (poz || hledat || chz || pp ? vlevo(`<div class="vlevo">${chz}${poz}${hledat}${pp}</div>`) : "") + '<div class="mrizka"><div data-skupiny>'
       + skupinaPridane() + skCteni(n.obchod, "Do obchodu", "nakupy-obchod")
       + skCteni(n.svatba, "Svatba", "nakupy-svatba", false, true, poTerminu(n.svatba)) + skCteni(n.ostatni, "Ostatní", "nakupy-ostatni", false, true, poTerminu(n.ostatni))
-      + '</div><div class="mrizka" data-nic hidden><div class="karta vlevo"><div class="prazdne" role="status"><b>Nic takového v seznamu není.</b>Zkus jiné slovo.</div></div></div>';
+      + '</div></div><div class="mrizka" data-nic hidden><div class="karta vlevo"><div class="prazdne" role="status"><b>Nic takového v seznamu není.</b>Zkus jiné slovo.</div></div></div>';
   }
   const ro = !nacitani && rohlikText();
   const kRo = ro ? `<div class="mrizka"><section class="karta"><h2>${ik("nakupy")}Rohlík</h2><div class="radek"><span>${esc(velke(ro.hlavni))}${ro.pod ? `<span class="slabe"> · ${esc(ro.pod)}</span>` : ""}</span></div></section></div>` : "";
