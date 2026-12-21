@@ -271,8 +271,10 @@ function ziskano(klic) {
 // ---------- Společné kousky ----------
 function hlavicka(nadpis, pod, { obnovit = false, idH1 = "" } = {}) {
   // Od 600 px jen v levém sloupci (.mrizka > .vlevo, Smaragd 1.4): podnadpis tak nikdy nejde přes střed okna
-  return `<div class="mrizka"><header class="hlavicka vlevo"><div class="na-radek"><h1 tabindex="-1"${idH1 ? ` id="${idH1}"` : ""}>${nadpis}</h1><p class="slabe na-radek" data-souhrn>${pod}</p></div>`
-    + (obnovit ? `<button class="tlacitko ikonove" id="obnovit" type="button" aria-label="Obnovit" data-obnovit>${ik("obnovit")}</button>` : "") + "</header></div>";
+  // Přehled (jediný s Obnovit) má hlavičku mimo mřížku: Obnovit je zarovnané s pravým okrajem karet (Design 21. 12.)
+  const [pred, za] = obnovit ? ['<header class="hlavicka">', "</header>"] : ['<div class="mrizka"><header class="hlavicka vlevo">', "</header></div>"];
+  return `${pred}<div class="na-radek"><h1 tabindex="-1"${idH1 ? ` id="${idH1}"` : ""}>${nadpis}</h1><p class="slabe na-radek" data-souhrn>${pod}</p></div>`
+    + (obnovit ? `<button class="tlacitko ikonove" id="obnovit" type="button" aria-label="Obnovit" data-obnovit>${ik("obnovit")}</button>` : "") + za;
 }
 const hlavickaPod = (nadpis) => `<header class="hlavicka-pod"><a class="tlacitko ikonove" href="#prehled" aria-label="Zpět na Přehled" data-zpet>${ik("zpet")}</a><h1 tabindex="-1">${nadpis}</h1></header>`;
 const karta_chyba = (ikona, nadpis, co) => `<section class="karta chyba"><h2>${ik(ikona)}${nadpis}<button class="tlacitko" type="button" data-obnovit>Zkusit znovu</button></h2><p class="slabe">${co}</p></section>`;
@@ -505,7 +507,8 @@ function ustup() {
   const o = $('[data-obrazovka="prehled"]'); if (!o || o.hidden || nacitani) return;
   const karta = $("[data-karta-dnes]", o), k1 = karta && $("[data-krok1]", karta), hl = $("[data-hlaska]", o), sh = $("[data-souhrn]", o);
   // vrátit na krok 0
-  if (karta) { $$("[data-plny]", karta).forEach((a) => (a.hidden = false)); if (k1) k1.hidden = true; }
+  const plne = karta ? $$("[data-plny]", karta) : [];
+  plne.forEach((a) => (a.hidden = false)); if (k1) { k1.hidden = true; if (plne.length) plne.at(-1).after(k1); }
   if (hl) hl.hidden = false;
   const shZ = sh && $("[data-souhrn-zaklad]", sh), shM = sh && $("[data-souhrn-minie]", sh);
   if (shZ) { shZ.dataset.text = shZ.dataset.text || shZ.textContent; shZ.textContent = shZ.dataset.text; }
@@ -516,7 +519,8 @@ function ustup() {
   const dole = () => Math.min(...$$(".dlazdice a", o).map((x) => x.getBoundingClientRect().top)) + 48; // první karta (Hry nebo Projekty)
   const venku = () => dole() > mez();
   let krok = 0;
-  if (venku() && k1) { $$("[data-plny]", karta).forEach((a) => (a.hidden = true)); k1.hidden = false; krok = 1; }
+  // slít má smysl jen víc řádků; slitý řádek jde před skryté, ať nad ním nezůstane linka .radek + .radek (Design 21. 12.)
+  if (venku() && k1 && plne.length > 1) { plne[0].before(k1); plne.forEach((a) => (a.hidden = true)); k1.hidden = false; krok = 1; }
   if (venku() && hl) {
     hl.hidden = true; krok = 2;
     // hláška ustoupí do souhrnu: „· offline“ nebo „· 1 věc pro Vojtu“ (D37)
