@@ -296,9 +296,50 @@ const offlineBlok = () => (offline && D ? vlevo(offlineHlaska(" vlevo", false)) 
 const bezDat = () => obrazovkaStav("offline", "Minie neodpovídá", "Appka se nespojila s Macem. Jsi doma, nebo v Tailscale?");
 
 // ---------- Přehled ----------
+// Přehled podle osoby (Vojta 21. 12. „ano, postavit“, návrh Design; mění D34): volba platí jen na tomhle zařízení.
+// a = Anička, v = Vojta, s = společný (dnešní Přehled), null = ještě nevybráno (společný s výzvou k volbě)
+const OSOBY_P = { a: ["Anička", "pro Aničku"], v: ["Vojta", "pro Vojtu"], s: ["Společný", "společný"] };
+let osobaP = null;
+try { osobaP = localStorage.getItem("domov-osoba"); } catch (e) { /* soukromé okno: platí do zavření */ }
+if (!Object.hasOwn(OSOBY_P, osobaP || "")) osobaP = null;
+const hlaskaOsoba = () => `<a class="hlaska cela" href="#prehled" role="button" aria-haspopup="dialog" data-zmenit-osobu>${ik("profil")}<span class="na-radek">Pro koho je tenhle Přehled?</span>${ik("dal")}</a>`;
+function kartaProTebe() {
+  if (nacitani || (osobaP !== "a" && osobaP !== "v")) return "";
+  const r = [], radek = (kam, b, t) => `<a class="radek" href="${kam}"><span class="na-radek"><b>${b}</b> · ${esc(t)}</span>${ik("dal")}</a>`;
+  if (osobaP === "v" && (M.otevrene || []).length) r.push(radek("#ukoly-vojta", "Čeká na tebe", mnozne(M.otevrene.length, "věc", "věci", "věcí")));
+  const u = M.ukony ? M.ukony[osobaP.toUpperCase()] : [];
+  if (u.length) {
+    const dni = Math.round((den0(u[0].kdy.getFullYear(), u[0].kdy.getMonth() + 1, u[0].kdy.getDate()) - M.ted) / 864e5);
+    r.push(radek("#souteze", "Soutěže", `${u.length}, první ${dni <= 0 ? "dnes" : dni === 1 ? "zítra" : `do ${u[0].kdy.getDate()}. ${u[0].kdy.getMonth() + 1}.`}`));
+  }
+  return r.length ? `<section class="karta" data-karta-pro-tebe><h2>${ik("profil")}Pro tebe</h2>${r.join("")}</section>` : "";
+}
+const toZarizeni = () => (osobaP ? `<h2 class="oddil">Tohle zařízení</h2><div class="mrizka"><section class="karta"><button type="button" class="radek" data-zmenit-osobu aria-haspopup="dialog">${ik("profil")}<span>Přehled ${OSOBY_P[osobaP][1]}</span><span class="vpravo">Změnit</span></button></section></div>` : "");
+function otevriOsoby() {
+  AKCE_U = null;
+  const o = $("#list");
+  $(".list", o).innerHTML = `<h2 id="list-nadpis" tabindex="-1">Pro koho je tenhle Přehled?</h2><p class="slabe">Platí jen na tomhle zařízení. Změníš to dole na Přehledu.</p>`
+    + Object.entries(OSOBY_P).map(([k, [n]]) => `<button type="button" class="radek" data-osoba-p="${k}"${k === osobaP ? ' aria-current="true"' : ""}>${ik(k === "s" ? "domacnost" : "profil")}<span>${n}</span>${k === osobaP ? `<span class="vpravo">${ik("hotovo")}</span>` : ""}</button>`).join("")
+    + '<div class="akce-dole"><button class="tlacitko plne" type="button" data-zavrit>Zavřít</button></div>';
+  history.scrollRestoration = "manual"; // zavření listu (krok historie) jinak po volbě vrátí stránku dolů
+  otevriList(); o.dataset.z = ""; $("#list-nadpis").focus();
+}
+function vyberOsobu(k) {
+  osobaP = k;
+  try { localStorage.setItem("domov-osoba", k); } catch (e) { /* soukromé okno */ }
+  zavriList(); vykresli();
+  // zavření listu jde přes historii (popstate), nahoru až po něm
+  setTimeout(() => { scrollTo(0, 0); const h1 = $('[data-obrazovka="prehled"] h1'); if (h1) h1.focus({ preventScroll: true }); history.scrollRestoration = "auto"; }, 80);
+}
+document.addEventListener("click", (ev) => {
+  const t = ev.target.closest && ev.target.closest("[data-zmenit-osobu], [data-osoba-p]"); if (!t) return;
+  ev.preventDefault(); ev.stopPropagation();
+  if (t.dataset.osobaP) vyberOsobu(t.dataset.osobaP); else otevriOsoby();
+}, true);
 function hlaskaPrehled() {
   if (offline) return offlineHlaska(" cela").replace('class="hlaska', 'data-hlaska class="hlaska');
-  if (!M.hlasky.length) return "";
+  if (!osobaP) return hlaskaOsoba(); // bez data-hlaska: volba při nedostatku místa neustupuje
+  if (!M.hlasky.length || osobaP === "a") return ""; // věci pro Vojtu Anička nevidí
   // Smaragd 2.4 (D37): při problému lidská věta s adresátem, --pozor, bez cest a názvů rutin; podrobnosti ve Stavu Minie
   return `<a class="hlaska pozor cela" href="#minie" data-hlaska data-minie>${ik("pozor")}<span class="na-radek">Minie: ${esc(veciProVojtu())}</span>${ik("dal")}</a>`;
 }
@@ -309,7 +350,7 @@ const veciProVojtu = (kratce) => { const n = M.hlasky.length;
 function souhrnPrehled() {
   // Smaragd 2.4: tečka je přímo v .slabe souhrnu; „Minie běží“ jen když nic nečeká na Vojtu
   if (!offline && !M.hlasky.length) return `<span data-souhrn-zaklad>${esc(M.souhrn)}</span> · <span class="tecka" aria-hidden="true"></span><span data-souhrn-minie>Minie běží</span>`;
-  const zbytek = offline && M.hlasky.length ? ` · ${esc(veciProVojtu(true))}` : "";
+  const zbytek = (offline || !osobaP) && M.hlasky.length && osobaP !== "a" ? ` · ${esc(veciProVojtu(true))}` : "";
   return `<span data-souhrn-zaklad>${esc(M.souhrn)}</span><span data-souhrn-minie>${zbytek}</span>`;
 }
 // Karta Nákup (D34): Rohlík a Do obchodu, nejvýš 2 řádky, obojí vede do Nákupů
@@ -454,7 +495,7 @@ function obrazovkaPrehled() {
   return hlavicka("Přehled", pod, { obnovit: true })
     // hláška a karty ve společné mřížce, aby mezi nimi byla mezera mřížky (Design 21. 12.); karty mají vlastní vnitřní,
     // jinak by .cela přes všechny stopy zrušila auto-fit a dvě karty by na široké nezabraly každá půlku
-    + (hl ? `<div class="mrizka">${hl}<div class="mrizka cela">${kartaDnes()}${nk}</div></div>` : `<div class="mrizka">${kartaDnes()}${nk}</div>`) + `<h2 class="oddil">Projekty</h2>` + dlazdice() + hry() + dilna();
+    + (hl ? `<div class="mrizka">${hl}<div class="mrizka cela">${kartaDnes()}${nk}${kartaProTebe()}</div></div>` : `<div class="mrizka">${kartaDnes()}${nk}${kartaProTebe()}</div>`) + `<h2 class="oddil">Projekty</h2>` + dlazdice() + (osobaP === "a" ? "" : hry() + dilna()) + (nacitani ? "" : toZarizeni());
 }
 
 // Přehled ustupuje podle Smaragdu 1.3/1.10, měří začátek první karty projektů proti horní hraně lišty (ne podle velikosti okna)
@@ -477,7 +518,7 @@ function ustup() {
   if (venku() && hl) {
     hl.hidden = true; krok = 2;
     // hláška ustoupí do souhrnu: „· offline“ nebo „· 1 věc pro Vojtu“ (D37)
-    if (shM && (offline || M.hlasky.length)) shM.textContent = [offline ? "offline" : "", M.hlasky.length ? veciProVojtu(true) : ""].filter(Boolean).map((x) => ` · ${x}`).join("");
+    if (shM && (offline || M.hlasky.length)) shM.textContent = [offline ? "offline" : "", M.hlasky.length && osobaP !== "a" ? veciProVojtu(true) : ""].filter(Boolean).map((x) => ` · ${x}`).join("");
   }
   // nevejde se: počasí ustoupí, stav Minie zůstane
   if (shZ && sh.scrollWidth > sh.clientWidth + 1) shZ.textContent = shZ.dataset.text.split(" · ")[0];
