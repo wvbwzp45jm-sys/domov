@@ -456,7 +456,7 @@ function ukolRadek(u, kratky) {
 
 
 const DLAZDICE = [["Knihy", "dokument", "#projekt/knizni-nakupy", "knihy"], ["Soutěže", "soutez", "#souteze", "souteze"],
-  ["LEGO", "cena", "#projekt/lego-hlidac"], ["Rodokmen", "rodokmen", "#projekt/rodokmen"],
+  ["LEGO", "cena", "#projekt/lego-hlidac"], ["Rodokmen Bruků", "rodokmen", "#projekt/rodokmen"], ["Rodokmen Fučíků", "rodokmen", "#projekt/rodokmen-fucik"],
   ["Budovy", "domacnost", "#projekt/dum-puchlovice"], ["Všechny", "dal", "#projekty"]]; // Smaragd 2.4 (D34): Design systém a Týmy jsou v Dílně
 // Hry na Přehledu (Vojta 18. 12.: „hry jako karty na homepage pro rychlý přístup“); otevírají se v rámečku s tlačítkem Zpět
 const HRY = [["Mirasky", "hra", "tovarna/mirasky-hra", "hvězdy před spaním"], ["Catlight", "kocka", "tovarna/catlight", "Blues běží domů"]];
@@ -474,17 +474,27 @@ function stavDlazdice(n) {
   if (n === "Knihy") return ziskano("knihy") ? `ušetřeno ${kc(ziskano("knihy"))}` : k.nalezeno ? mnozne(k.nalezeno, "tip", "tipy", "tipů") : "";
   if (n === "Soutěže") return ziskano("souteze") ? `získáno ${kc(ziskano("souteze"))}` : "";
   if (n === "LEGO") return l.deals ? mnozne(l.deals, "příležitost", "příležitosti", "příležitostí") : "";
-  if (n === "Rodokmen") return poc("rodokmen", "osoba", "osoby", "osob");
-  if (n === "Budovy") return poc("dum-puchlovice", "dům", "domy", "domů");
+  if (n === "Rodokmen Bruků") return poc("rodokmen", "osoba", "osoby", "osob");
+  if (n === "Rodokmen Fučíků") return poc("rodokmen-fucik", "osoba", "osoby", "osob");
+  if (n === "Budovy") return maProjekt("dum-vendryne") ? "Puchlovice, Vendryně" : poc("dum-puchlovice", "dům", "domy", "domů");
   if (n === "Design systém") return "Smaragd · živá ukázka";
   if (n === "Týmy a agenti") return "továrny a jejich agenti";
   return "";
 }
+// Rodokmen Fučíků a dům Vendryně 573 (Vojta 24. 12.): server je pošle, až mají sestavený web; do té doby se neukážou.
+const maProjekt = (s) => !!D && (D.projekty || []).some((x) => x.slozka === s);
+// Budovy: s jedním domem vede karta rovnou do něj, se dvěma otevře list s výběrem (Smaragd: hloubka nejvýš 2, hlubší je list)
+const listBudov = () => (maProjekt("dum-vendryne") ? ' data-list="budovy" aria-haspopup="dialog"' : "");
+function pripravBudovy() {
+  const r = (n, s) => { const x = ((D && D.projekty) || []).find((y) => y.slozka === s); if (!x) return "";
+    return `<a class="radek" href="#projekt/${s}" data-budova><span class="na-radek"><b>${n}</b>${x.pocet > 1 ? ` · ${esc(mnozne(x.pocet, "dům", "domy", "domů"))}` : ""}</span>${ik("dal")}</a>`; };
+  LISTY.budovy = `<h2 id="list-nadpis">Budovy</h2>${r("Puchlovice", "dum-puchlovice")}${r("Vendryně 573", "dum-vendryne")}`;
+}
 function dlazdice() {
-  const a = DLAZDICE.map(([n, i, u]) => {
+  const a = DLAZDICE.filter(([n]) => n !== "Rodokmen Fučíků" || maProjekt("rodokmen-fucik")).map(([n, i, u]) => {
     if (n === "Všechny") return `<a class="vsechny" href="${u}" aria-label="Všechny projekty">${ik(i)}<b class="na-radek">${n}</b></a>`;
     const st = stavDlazdice(n);
-    return `<a href="${u}"${st ? ` aria-label="${n}, ${esc(st)}"` : ""}>${ik(i)}<b class="na-radek">${n}</b>${st ? `<span>${esc(st)}</span>` : ""}</a>`;
+    return `<a href="${u}"${n === "Budovy" ? listBudov() : ""}${st ? ` aria-label="${n}, ${esc(st)}"` : ""}>${ik(i)}<b class="na-radek">${n}</b>${st ? `<span>${esc(st)}</span>` : ""}</a>`;
   });
   // Smaragd 1.4 (D6) a 1.10 (D29): dva .dlazdice.male v .mrizka, na kompaktní pod sebou, od 600 px dva sloupce karet
   return `<div class="mrizka" data-dlazdice><nav class="dlazdice male" aria-label="Projekty">${a.slice(0, 3).join("")}</nav>`
@@ -693,26 +703,26 @@ function filtruj() {
 }
 
 // ---------- Projekty ----------
-const PROJ = { "knizni-nakupy": "Knihy", "lego-hlidac": "LEGO", rodokmen: "Rodokmen", "dum-puchlovice": "Budovy", domacnost: "Návody k domu", tovarna: "Náhledy z Továrny", "design-system": "Design systém", tymy: "Týmy a agenti", "tovarna-plan": "Plán Továrny", plany: "Plány" };
+const PROJ = { "knizni-nakupy": "Knihy", "lego-hlidac": "LEGO", rodokmen: "Rodokmen Bruků", "rodokmen-fucik": "Rodokmen Fučíků", "dum-puchlovice": "Puchlovice", "dum-vendryne": "Vendryně 573", domacnost: "Návody k domu", tovarna: "Náhledy z Továrny", "design-system": "Design systém", tymy: "Týmy a agenti", "tovarna-plan": "Plán Továrny", plany: "Plány" };
 function obrazovkaProjekty() {
   if (nacitani && !D) return hlavicka("Projekty", "") + kostraKarta("Projekty", "projekty", 5);
   const p = Object.fromEntries((D.projekty || []).map((x) => [x.slozka, x]));
-  const pocet = (s, a, b, c) => { const n = (p[s] || {}).pocet; return n ? mnozne(n, a, b, c) : ""; };
   const k = D.knihy || {}, l = (D.lego || {}).stats || {}, mj = D.majetek || {};
   // Projekty jako velké karty stejně jako na Přehledu (Vojta 19. 12.: „nechci jen výpis“); [název, ikona, adresa, stav]
   const rady = [];
   if (p["knizni-nakupy"]) rady.push(["Knihy", "dokument", "#projekt/knizni-nakupy", stavDlazdice("Knihy")]);
   rady.push(["Soutěže", "soutez", "#souteze", stavDlazdice("Soutěže")]);
   if (p["lego-hlidac"]) rady.push(["LEGO", "cena", "#projekt/lego-hlidac", l.deals ? mnozne(l.deals, "příležitost", "příležitosti", "příležitostí") : ""]);
-  if (p.rodokmen) rady.push(["Rodokmen", "rodokmen", "#projekt/rodokmen", pocet("rodokmen", "osoba", "osoby", "osob")]);
-  if (p["dum-puchlovice"]) rady.push(["Budovy", "domacnost", "#projekt/dum-puchlovice", pocet("dum-puchlovice", "dům", "domy", "domů")]);
+  if (p.rodokmen) rady.push(["Rodokmen Bruků", "rodokmen", "#projekt/rodokmen", stavDlazdice("Rodokmen Bruků")]);
+  if (p["rodokmen-fucik"]) rady.push(["Rodokmen Fučíků", "rodokmen", "#projekt/rodokmen-fucik", stavDlazdice("Rodokmen Fučíků")]);
+  if (p["dum-puchlovice"]) rady.push(["Budovy", "domacnost", "#projekt/dum-puchlovice", stavDlazdice("Budovy")]);
   rady.push(["Majetek", "nakupy", "#majetek", mj.polozek ? mnozne(mj.polozek, "věc", "věci", "věcí") : ""]);
   if (p.domacnost) rady.push(["Návody k domu", "nastaveni", "#projekt/domacnost", "jak na věci v domě"]);
   if (p.tymy) rady.push(["Týmy a agenti", "projekty", "#projekt/tymy", "továrny a jejich agenti"]); // diagram továren a agentů (Vojta 18. 12.)
   if (p.plany) rady.push(["Plány", "kalendar", "#projekt/plany", "hlavní plán a plány oblastí"]); // nahrazuje Plán Továrny (Vojta 19. 12.)
   if (p.tovarna) rady.push(["Náhledy z Továrny", "hra", "#projekt/tovarna", "návrhy a hry k prohlédnutí"]);
   if (p["design-system"]) rady.push(["Design systém", "upravit", "#projekt/design-system", stavDlazdice("Design systém")]);
-  const karty = rady.map(([n, i, u, st]) => `<a href="${u}"${st ? ` aria-label="${n}, ${esc(st)}"` : ""}>${ik(i)}<b class="na-radek">${n}</b>${st ? `<span>${esc(st)}</span>` : ""}</a>`);
+  const karty = rady.map(([n, i, u, st]) => `<a href="${u}"${n === "Budovy" ? listBudov() : ""}${st ? ` aria-label="${n}, ${esc(st)}"` : ""}>${ik(i)}<b class="na-radek">${n}</b>${st ? `<span>${esc(st)}</span>` : ""}</a>`);
   // Smaragd 1.4/1.10: dva .dlazdice.male v .mrizka (na kompaktní pod sebou, od 600 px dva sloupce)
   const pul = Math.ceil(karty.length / 2);
   const upoz = M.hlasky.length;
@@ -1025,6 +1035,7 @@ function vykresli() {
   const pp = $("[data-pridat-text]"), ppFokus = !!pp && document.activeElement === pp;
   const osobaFokus = !!document.activeElement && document.activeElement.matches("[data-zmenit-osobu]"); // nová data nesmí sebrat fokus
   M = D ? priprav(D) : null;
+  pripravBudovy();
   for (const [id, fn] of Object.entries(OBRAZOVKY)) {
     const el = $(`[data-obrazovka="${id}"]`);
     let h;
@@ -1330,6 +1341,9 @@ document.addEventListener("click", (ev) => {
   if (zpet && ukaz.delka === history.length && zpet.getAttribute("href") === "#" + ukaz.zpet) { ev.preventDefault(); history.back(); return; }
   const b = t.closest("[data-volba]"); if (b) volba(b.dataset.volba, true);
   if (t.closest("[data-obnovit]")) { nacti(true); return; }
+  // Výběr domu nahradí krok listu v historii, takže Zpět z projektu vede rovnou tam, odkud se list otevřel
+  const bu = t.closest("[data-budova]");
+  if (bu) { ev.preventDefault(); const kam = bu.getAttribute("href"); skryjList(); location.replace(kam); return; }
   const l = t.closest("[data-list]");
   if (l) { ev.preventDefault(); const o = $("#list"); $(".list", o).innerHTML = LISTY[l.dataset.list] + '<div class="akce-dole"><button class="tlacitko plne" type="button" data-zavrit>Zavřít</button></div>'; otevriList(); o.dataset.z = l.dataset.list; $("[data-zavrit]", o).focus(); return; }
   if (t.closest("[data-zavrit]") || t.matches(".list-pozadi")) zavriList();
@@ -1347,7 +1361,7 @@ function skryjList() {
   const o = $("#list"); if (o.hidden) return;
   o.hidden = true;
   if (o.dataset.z === "osoba") { const r = $('[data-obrazovka="prehled"] [data-zmenit-osobu]'); if (r) r.focus({ preventScroll: true }); return; }
-  const z = $(`[data-list="${o.dataset.z}"]`); if (z) z.focus();
+  const z = $$(`[data-list="${o.dataset.z}"]`).find((x) => x.offsetParent); if (z) z.focus();
 }
 document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") zavriList(); });
 document.addEventListener("input", (ev) => {

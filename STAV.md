@@ -133,3 +133,10 @@ Pro Vojtu na 1 řádek (celý text a Hotovo v listu), Úkoly se otevřou nahoře
 - Vojta na 390 × 844: hláška Minie ustoupí (`ustup()`), v hlavičce zůstane „1 věc pro Vojtu“.
 - Soutěže v Pro tebe jen z čerstvých dat (`M.ukony.stary`) a bez prošlých; jinak se řádek vynechá.
 - Prošlo 320, 390, 1280 px při 100 a 200 % písma. Neověřeno: Safari a skutečný telefon.
+
+## Rodokmen Fučíků a Vendryně 573 (24. 12., v62, Vojta ano)
+
+- Rodokmen Fučíků má vlastní kartu vedle Rodokmenu Bruků (dřív „Rodokmen“). Vendryně 573 je pod Budovami.
+- Karta se ukáže sama, jakmile server najde `web/dist-domov/index.html` (nic se nezapíná).
+- Budovy: s jedním domem vede karta rovnou do Puchlovic, se dvěma otevře list s výběrem (`LISTY.budovy`). Výběr nahradí krok listu v historii, takže Zpět vede na Přehled nebo Projekty.
+- Ověřeno na 390 px: Fučíci naživo včetně Zpět; list Budov jen se simulovanou Vendryní (web ještě není). Neověřeno: Safari a skutečný telefon.

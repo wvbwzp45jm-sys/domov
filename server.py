@@ -20,8 +20,11 @@ PORT = int(os.environ.get("DOMOV_PORT", "8765"))
 
 # Projekty, které appka smí ukázat (složka v ~/minie/projekty → název dlaždice).
 PROJEKTY = {
-    "rodokmen": "Rodokmeny",
-    "dum-puchlovice": "Budovy",
+    "rodokmen": "Rodokmen Bruků",
+    # Předci Aničky a dům Vendryně 573 (Vojta 24. 12.); dlaždice se ukáže, až bude sestavený web/dist-domov
+    "rodokmen-fucik": "Rodokmen Fučíků",
+    "dum-puchlovice": "Puchlovice",
+    "dum-vendryne": "Vendryně 573",
     "knizni-nakupy": "Knihy",
     "lego-hlidac": "LEGO",
     "domacnost": "Návody k domu",
@@ -42,13 +45,15 @@ DESIGN = os.path.join(MINIE, "projekty", "design-system")
 # Projekty, jejichž stránka není přímo ve složce projektu (sestavený web).
 # Rodokmen: Astro web sestavený s base /projekty/rodokmen/ do web/dist-domov.
 KORENY = {"rodokmen": os.path.join("web", "dist-domov"),
+          "rodokmen-fucik": os.path.join("web", "dist-domov"),  # base /projekty/rodokmen-fucik/
+          "dum-vendryne": os.path.join("web", "dist-domov"),  # base /projekty/dum-vendryne/
           # Dějiny domu: sestavení s base /projekty/dum-puchlovice/ (npm run build:domov v relaci Dějiny domu)
           "dum-puchlovice": os.path.join("web", "dist-domov"),
           # Továrna: servíruje se jen složka nahledy/, ne zadání a návrhy vedle ní
           "tovarna": "nahledy",
           "design-system": "ukazka"}
 # Počet na dlaždici: kolik podsložek má sestavený web (osoby v rodokmenu, domy v Puchlovicích).
-POCTY = {"rodokmen": "osoba", "dum-puchlovice": "dum"}
+POCTY = {"rodokmen": "osoba", "rodokmen-fucik": "osoba", "dum-puchlovice": "dum", "dum-vendryne": "dum"}
 
 
 def koren_projektu(k):
