@@ -1168,7 +1168,8 @@ def pocet_projektu(k):
     if k not in POCTY:
         return None
     try:
-        return sum(1 for x in os.scandir(os.path.join(koren_projektu(k), POCTY[k])) if x.is_dir())
+        # zástupné osoby bez jména („Neurčené dítě“) se nepočítají
+        return sum(1 for x in os.scandir(os.path.join(koren_projektu(k), POCTY[k])) if x.is_dir() and not x.name.startswith("neurcen"))
     except OSError:
         return None
 
