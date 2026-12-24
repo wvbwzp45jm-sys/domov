@@ -139,4 +139,4 @@ Pro Vojtu na 1 řádek (celý text a Hotovo v listu), Úkoly se otevřou nahoře
 - Rodokmen Fučíků má vlastní kartu vedle Rodokmenu Bruků (dřív „Rodokmen“). Vendryně 573 je pod Budovami.
 - Karta se ukáže sama, jakmile server najde `web/dist-domov/index.html` (nic se nezapíná).
 - Budovy: s jedním domem vede karta rovnou do Puchlovic, se dvěma otevře list s výběrem (`LISTY.budovy`). Výběr nahradí krok listu v historii, takže Zpět vede na Přehled nebo Projekty.
-- Ověřeno na 390 px: Fučíci naživo včetně Zpět; list Budov jen se simulovanou Vendryní (web ještě není). Neověřeno: Safari a skutečný telefon.
+- Ověřeno naživo na 390 px 24. 12.: Fučíci i Vendryně včetně Zpět, list Budov z Přehledu i z Projektů. Neověřeno: Safari a skutečný telefon.
