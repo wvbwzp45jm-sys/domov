@@ -1,0 +1,76 @@
+[
+ {
+  "id": "zk-stupne",
+  "appka": "Mirasky",
+  "otazka": "Zkouška: Nechat tři stupně obtížnosti?",
+  "obrazek": "data/hlaseni/mirasky-stupne.jpg",
+  "proc": "Hráč si vybere jednou a změní to v nastavení.",
+  "volby": [
+   {
+    "t": "Ano, tři",
+    "d": 1
+   },
+   {
+    "t": "Jen dva"
+   }
+  ],
+  "relace": "zkouska",
+  "od": "26. 12.",
+  "spech": false
+ },
+ {
+  "id": "zk-cena",
+  "appka": "Mapemo",
+  "otazka": "Zkouška: Odečíst z Celého atlasu, co už hráč koupil?",
+  "proc": "Koupí Afriku za 59 Kč a pak chce celý svět.",
+  "druh": "cena-ve-hre",
+  "volby": [
+   {
+    "t": "Odečíst",
+    "p": "doplatí asi 140 Kč, celkem 199 Kč",
+    "d": 1
+   },
+   {
+    "t": "Neodečítat",
+    "p": "zaplatí 199 Kč, celkem 258 Kč"
+   }
+  ],
+  "relace": "zkouska",
+  "od": "26. 12."
+ },
+ {
+  "id": "zk-siroky",
+  "appka": "Všechny appky",
+  "otazka": "Zkouška: Které obrazovky mají zůstat společné pro všechny naše appky, i když mají každá svůj vlastní vzhled?",
+  "obrazek": "spolecne-obrazovky.jpg",
+  "proc": "Široký obrázek a dlouhý text.",
+  "volby": [
+   {
+    "t": "Všechny podle obrázku",
+    "d": 1
+   },
+   {
+    "t": "Jen nastavení a obchod, ostatní ať si řeší každá appka sama podle svého vzhledu"
+   },
+   {
+    "t": "Žádné"
+   }
+  ],
+  "relace": "zkouska",
+  "spech": true
+ },
+ {
+  "id": "zk-odmitnuta",
+  "appka": "Mapemo",
+  "otazka": "Zkouška: Vydat Mapemo do App Store?",
+  "proc": "Tahle karta se nesmí ukázat.",
+  "volby": [
+   {
+    "t": "Ano"
+   },
+   {
+    "t": "Ne"
+   }
+  ]
+ }
+]

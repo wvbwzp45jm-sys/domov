@@ -140,3 +140,12 @@ Pro Vojtu na 1 řádek (celý text a Hotovo v listu), Úkoly se otevřou nahoře
 - Karta se ukáže sama, jakmile server najde `web/dist-domov/index.html` (nic se nezapíná).
 - Budovy: s jedním domem vede karta rovnou do Puchlovic, se dvěma otevře list s výběrem (`LISTY.budovy`). Výběr nahradí krok listu v historii, takže Zpět vede na Přehled nebo Projekty.
 - Ověřeno naživo na 390 px 24. 12.: Fučíci i Vendryně včetně Zpět, list Budov z Přehledu i z Projektů. Neověřeno: Safari a skutečný telefon.
+
+## Rozhodnutí s kartami (26. 12., v63, Vojta ano)
+
+- `#rozhodnuti`: jedna otázka na obrazovku, obrázek (klepnutím zvětšit), varianty, poznámka, Později / Zpět, na konci přehled se Změnit. Řádek „Čeká N rozhodnutí“ je v kartě Pro tebe jen při volbě Vojta; Anička se na stránku nedostane ani přes adresu (je to jen v appce, ne přístupové právo).
+- Otázky píše hlavní Minie do `~/minie/data/karty/otazky.json`, formát je v README vedle. Kontrola: `python3 server.py karty`.
+- Odpovědi: `POST /api/karta` připíše řádek s `id` do `data/odpovedi-domov.jsonl`, platí poslední řádek karty, `zpet: true` = vzato zpět. Odpověď platí jen k otázce, na kterou padla. Starší odpovědi z Pro Vojtu (bez `id`) fungují dál.
+- Hranice v `_karta()`: pole `druh` i text (KARTY_ZAKAZ). Ceny v našich hrách smí, skutečné placení, účty, přihlášení, správce a vydání ne.
+- Obrázky `/karty-obrazky/…` jen z `data/hlaseni` a jen ty, na které karta odkazuje.
+- `?test=1` má vždy zkušební karty (`app/test-karty.json`) a nic nezapisuje. Neověřeno: Safari, skutečný telefon, obrázky bez spojení přes service worker.

@@ -16,6 +16,7 @@
 //   3 karty v Chromu za oba = 6 k odkliknutí, ČRo Dvojka ručně), nejhorsi (den + 2 dlouhé názvy, e-mail pro A i pro V,
 //   termín v poledne), stare (den, ale soubor ze včerejška), prazdne (vše odkliknuto), chybi (soubor není).
 //   Zápis s id „TEST-…“ je jen naoko, jiné id jde na /api/souteze?test=1 (server ověří, nic nezapíše). &zapis=chyba = selhání.
+// - Rozhodnutí: v testu jsou vždy zkušební karty z test-karty.json (&karty=0 žádné), odpovědi se nikam nezapíšou.
 // - ?vyhry=1 (featura 5) přidá výhry s termínem: dnes (dlouhý název), za 2 dny, Dramox do 30. 4. 2027, prošlá před
 //   3 dny (propadlo?), před 10 dny (zmizí) a uplatněná (v bloku není).
 (() => {
@@ -25,7 +26,7 @@
   if (P.get("pismo")) {
     const k = +P.get("pismo") / 100, cs = getComputedStyle(html);
     for (const v of ["xs", "s", "ms", "m", "karta", "l", "cislo", "xl", "xxl"]) {
-      const x = parseFloat(cs.getPropertyValue(`--vel-${v}`)); if (x) html.style.setProperty(`--vel-${v}`, x * k + "px");
+      const t = cs.getPropertyValue(`--vel-${v}`).trim(), x = parseFloat(t); if (x) html.style.setProperty(`--vel-${v}`, x * k + (/[a-z]+$/.exec(t) || ["px"])[0]);
     }
   }
   const HLASKA = "Rohlík mě odhlásil. Přihlas se v appce Rohlíku na Macu, ať připravím páteční košík.";
@@ -165,8 +166,18 @@
     return d;
   }
 
+  // Rozhodnutí: v testu vždy zkušební karty (app/test-karty.json); server odpověď ověří a nic nezapíše, stav drží prohlížeč
+  const KARTY = new Map();
+  async function karty(d) {
+    d.karty = await (await fetch("/api/karty?test=1", { cache: "no-store" })).json();
+    for (const k of d.karty.karty) { const o = KARTY.get(k.id); if (o && !o.zpet) k.odpoved = { volba: o.volba, poznamka: o.poznamka, cas: o.cas }; }
+    if (P.get("karty") === "0") d.karty.karty = [];
+    return d;
+  }
+
   let zaloha = null;
   window.domovTest = {
+    karta: (radek) => { KARTY.set(radek.id, radek); },
     async pripominka(telo) {
       if (P.get("zapis") === "chyba") throw new Error("test");
       const r = await fetch("/api/pripominka?test=1", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(telo) });
@@ -189,7 +200,7 @@
       if (STAV === "nacitani") return new Promise(() => {}); // načítání bez uložených dat: nikdy nedoběhne
       const r = await fetch("/api/prehled", { cache: "no-store" });
       if (!r.ok) throw new Error(String(r.status));
-      let d = await r.json();
+      let d = await karty(await r.json());
       if (P.get("limity")) d.limity = { pet_hodin_zbyva: 22, pet_hodin_do: "23:00", tyden_zbyva: 89, cas: d.ted };
       if (P.get("pripominky")) d = pripominky(d);
       if (P.get("kalendar")) d = kalendar(d, P.get("kalendar"));

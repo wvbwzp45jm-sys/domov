@@ -496,6 +496,154 @@ def odpovez(d, test=False):
     return None
 
 
+# ---------- Rozhodnutí: karty s obrázkem a variantami (Vojta 26. 12. 2026) ----------
+# Otázky píše hlavní Minie do data/karty/otazky.json, odpovědi se připisují do ODPOVEDI_LOG (řádky s "id").
+# Platí poslední řádek karty; "zpet": true = odpověď vzata zpět, karta zase čeká. Kontrola karet: python3 server.py karty
+# Ceny a nabídka v našich hrách smí být (Vojta o nich v kartách rozhoduje). Skutečné placení, účty, přihlášení,
+# kroky správce a vydání ne: rozhoduje pole "druh" i text a text platí vždy, i když pole říká něco jiného.
+KARTY = "data/karty/otazky.json"
+KARTY_TEST = os.path.join(APP, "test-karty.json")
+KARTY_OBRAZKY = os.path.join(MINIE, "data", "hlaseni")
+KARTY_DRUHY = {"vzhled", "obsah", "cena-ve-hre", "jine"}  # bez pole = obyčejná karta; cokoli jiného se odmítne
+KARTY_ZAKAZ = [
+    ("skutečné placení", re.compile(r"\b(za|do|při|pře|u)?plať(me|te)?\b|plat(íme|íš|íte|ební|b[auyoě]|bou)\b|\b(koup|nakoup)(íme|íš|íte)\b|\bkup(me|te)?\b|"
+                                     r"objedn|převod|převést|předplat|faktur|\bbank|pojišt|platební kart|investic|\bdaň|\bdaně", re.I)),
+    ("účty a přihlášení", re.compile(r"\búč(et|tu|ty|tů|tem|tům|tech)\b|\bhesl[oaeu]|\bhesel\b|\bheslem\b|přihl[aá][sš]|oprávněn|přístupov|api klíč|\btoken(u|em)?\b", re.I)),
+    ("kroky správce", re.compile(r"\bsudo\b|správc|\broot|\badmin|/library/|trezor|schvalovač", re.I)),
+    ("vydání", re.compile(r"\bvyd(at|áme|áš|áte|ej|ejme|ejte)\b|vydání (appky|aplikace|hry|verze|do |na |v )|zveřejn|publik|"
+                          r"\b(odesl|poslat|pošl|nahr|spust|pust)\w*.{0,40}(app store|google play|testflight|play console|apple|do obchod)", re.I)),
+]
+# „koupit“ a „zaplatit“ bez výslovného pole neprojde: může to být náš nákup, ne hráčův
+KARTY_NAKUP = re.compile(r"\b(koupit|nakoupit|zaplatit|doplatit|platit)\b", re.I)
+ID_KARTY = re.compile(r"^[A-Za-z0-9._-]{1,80}$")
+
+
+def _karta(x):
+    """Karta pro appku, nebo (None, důvod odmítnutí). V nejistotě se karta odmítne."""
+    if not isinstance(x, dict):
+        return None, "karta není objekt"
+    if not isinstance(x.get("id"), str) or not ID_KARTY.match(x["id"]):
+        return None, "neplatné id"
+    t = {k: x.get(k) if x.get(k) is not None else "" for k in ("appka", "otazka", "proc", "relace", "od")}
+    if not all(isinstance(v, str) and len(v) <= 600 for v in t.values()) or not t["otazka"].strip():
+        return None, "chybí otázka nebo je některý text moc dlouhý"
+    volby = x.get("volby")
+    if not isinstance(volby, list) or not 2 <= len(volby) <= 6:
+        return None, "variant musí být 2 až 6"
+    ven = []
+    for v in volby:
+        if not isinstance(v, dict) or not isinstance(v.get("t"), str) or not 0 < len(v["t"].strip()) <= 120 or not isinstance(v.get("p") or "", str):
+            return None, "neplatná varianta"
+        ven.append({"t": v["t"].strip(), "p": (v.get("p") or "").strip()[:200], "d": bool(v.get("d"))})
+    if len({v["t"] for v in ven}) != len(ven):
+        return None, "dvě varianty mají stejný text"
+    druh = x.get("druh")
+    if druh is not None and druh not in KARTY_DRUHY:
+        return None, "druh „%s“ do karet nepatří (smí být: %s)" % (druh, ", ".join(sorted(KARTY_DRUHY)))
+    text = " \n ".join([t["appka"], t["otazka"], t["proc"]] + [v["t"] + " \n " + v["p"] for v in ven])
+    for duvod, vzor in KARTY_ZAKAZ:
+        m = vzor.search(text)
+        if m:
+            return None, "%s do karet nepatří („%s“)" % (duvod, m.group(0))
+    m = KARTY_NAKUP.search(text)
+    if m and druh != "cena-ve-hre":
+        return None, "„%s“ smí být jen u karty s \"druh\": \"cena-ve-hre\"" % m.group(0)
+    return {"id": x["id"], **{k: v.strip() for k, v in t.items()}, "volby": ven, "spech": bool(x.get("spech"))}, None
+
+
+def karta_obrazek(rel):
+    """Cesta k obrázku karty uvnitř data/hlaseni, jinak None."""
+    if not isinstance(rel, str) or not rel or "\0" in rel:
+        return None
+    rel = rel[len("data/hlaseni/"):] if rel.startswith("data/hlaseni/") else rel
+    p = bezpecna_cesta(KARTY_OBRAZKY, rel)
+    return p if p and p.lower().endswith((".jpg", ".jpeg", ".png", ".webp")) and os.path.isfile(p) else None
+
+
+def _karty_odpovedi():
+    """{id: poslední řádek} z ODPOVEDI_LOG; starší odpovědi z Pro Vojtu id nemají a přeskočí se."""
+    out = {}
+    try:
+        with open(os.path.join(MINIE, ODPOVEDI_LOG), encoding="utf-8") as f:
+            for r in f:
+                try:
+                    x = json.loads(r)
+                except ValueError:
+                    continue
+                if isinstance(x, dict) and isinstance(x.get("id"), str):
+                    out[x["id"]] = x
+    except OSError:
+        pass
+    return out
+
+
+def karty_nacti(test=False):
+    """{karty: [...], odmitnute: [{id, duvod}]}, nebo {chyba}. Soubor chybí = žádné karty."""
+    p = KARTY_TEST if test else os.path.join(MINIE, KARTY)
+    try:
+        with open(p, encoding="utf-8") as f:
+            data = json.load(f)
+        if not isinstance(data, list):
+            raise ValueError("má být pole")
+    except FileNotFoundError:
+        data = []
+    except (OSError, ValueError) as e:
+        return {"chyba": "karty nejdou přečíst: %s" % e, "karty": [], "odmitnute": []}
+    odp, karty, odmitnute, videne = {} if test else _karty_odpovedi(), [], [], set()
+    for x in data:
+        k, duvod = _karta(x)
+        if k and k["id"] in videne:
+            k, duvod = None, "id už má jiná karta"
+        if not k:
+            odmitnute.append({"id": str(x.get("id"))[:80] if isinstance(x, dict) else "?", "duvod": duvod})
+            continue
+        videne.add(k["id"])
+        k["obrazek"] = None
+        if x.get("obrazek"):
+            o = karta_obrazek(x["obrazek"])
+            if o:
+                rel = os.path.relpath(o, os.path.realpath(KARTY_OBRAZKY))
+                k["obrazek"] = "/karty-obrazky/%s?v=%x%s" % (urllib.parse.quote(rel), os.stat(o).st_mtime_ns, "&test=1" if test else "")
+            else:
+                odmitnute.append({"id": k["id"], "duvod": "obrázek se nenašel v data/hlaseni, karta jde bez něj"})
+        r = odp.get(k["id"])
+        # odpověď platí jen k otázce, na kterou padla: přepsaná otázka nebo zrušená varianta čeká znovu
+        plati = r and r.get("zpet") is not True and r.get("otazka") == k["otazka"] and (r.get("volba") is None or r["volba"] in [v["t"] for v in k["volby"]])
+        k["odpoved"] = {"volba": r.get("volba"), "poznamka": r.get("poznamka") or "", "cas": r.get("cas")} if plati else None
+        karty.append(k)
+    return {"karty": karty, "odmitnute": odmitnute}
+
+
+def karta_odpovez(d, test=False):
+    """Připíše odpověď na kartu. Vrací (řádek, None), nebo (None, chyba). test=True vše ověří na zkušebních kartách a nic nezapíše."""
+    if not isinstance(d, dict):
+        return None, "neplatný požadavek"
+    volba, pozn, zpet = d.get("volba"), d.get("poznamka") or "", d.get("zpet") is True
+    if not isinstance(pozn, str) or len(pozn) > 2000:
+        return None, "poznámka je moc dlouhá"
+    pozn = pozn.strip()
+    with ZAMEK:
+        k = next((x for x in karty_nacti(test)["karty"] if x["id"] == d.get("id")), None)
+        if not k:
+            return None, "tahle karta už nečeká"
+        if d.get("otazka") != k["otazka"]:
+            return None, "otázka se mezitím změnila"
+        if zpet:
+            if not test and not k["odpoved"]:
+                return None, "karta odpověď nemá"
+            volba, pozn = None, ""
+        elif volba is None and not pozn:
+            return None, "chybí varianta i poznámka"
+        elif volba is not None and volba not in [v["t"] for v in k["volby"]]:
+            return None, "tahle varianta na kartě není"
+        radek = {"id": k["id"], "volba": volba, "poznamka": pozn, "cas": datetime.datetime.now().isoformat(timespec="seconds"),
+                 "relace": k["relace"], "zpet": zpet, "otazka": k["otazka"], "zdroj": "Domov"}
+        if not test:
+            with open(os.path.join(MINIE, ODPOVEDI_LOG), "a", encoding="utf-8") as f:
+                f.write(json.dumps(radek, ensure_ascii=False) + "\n")
+    return radek, None
+
+
 def odskrtni(text, hotovo):
     """V data/ukoly-vojta.md přepne první úkol s daným textem na [x] / [ ]. Vrací True, když ho našel."""
     p = os.path.join(MINIE, "data/ukoly-vojta.md")
@@ -1128,6 +1276,7 @@ def soutez_hlaseni(d, test=False):
 def prehled():
     return {
         "ukoly_vojta": ukoly_vojta(),
+        "karty": karty_nacti(),  # Rozhodnutí (Vojta 26. 12.)
         "ulohy": ulohy(),
         "spotreba": spotreba(),
         "ted": datetime.datetime.now().isoformat(timespec="minutes"),
@@ -1414,7 +1563,15 @@ class Obsluha(http.server.SimpleHTTPRequestHandler):
             return self.json(roadmapa())
         if cesta == "/api/knihy":
             return self.json(knihy_nacti())
-        if cesta.startswith("/design-system/"):
+        dotaz = urllib.parse.urlsplit(self.path).query.split("&")
+        if cesta == "/api/karty":
+            return self.json(karty_nacti("test=1" in dotaz))
+        if cesta.startswith("/karty-obrazky/"):  # jen obrázky, na které některá karta odkazuje
+            p = karta_obrazek(cesta[len("/karty-obrazky/"):])
+            if p is None or not any(k["obrazek"] and karta_obrazek(urllib.parse.unquote(urllib.parse.urlsplit(k["obrazek"]).path[len("/karty-obrazky/"):])) == p
+                                    for k in karty_nacti("test=1" in dotaz)["karty"]):
+                return self.send_error(404)
+        elif cesta.startswith("/design-system/"):
             p = bezpecna_cesta(DESIGN, cesta[len("/design-system/"):])
             if p is None or not p.endswith(DESIGN_PRIPONY):
                 return self.send_error(404)
@@ -1479,7 +1636,7 @@ class Obsluha(http.server.SimpleHTTPRequestHandler):
 
     def do_POST(self):
         cesta = urllib.parse.urlsplit(self.path).path
-        if cesta not in ("/api/ukol", "/api/odpoved", "/api/knihy", "/api/pripominka", "/api/souteze", "/api/plan"):
+        if cesta not in ("/api/ukol", "/api/odpoved", "/api/knihy", "/api/pripominka", "/api/souteze", "/api/plan", "/api/karta"):
             return self.send_error(405)
         # Jen z vlastní stránky: JSON a Origin (pokud je) ze stejného hostitele.
         origin = self.headers.get("Origin")
@@ -1493,6 +1650,10 @@ class Obsluha(http.server.SimpleHTTPRequestHandler):
             if cesta == "/api/odpoved":
                 chyba = odpovez(d, "test=1" in urllib.parse.urlsplit(self.path).query.split("&"))
                 return self.json({"ok": not chyba, **({"chyba": chyba} if chyba else {})}, 400 if chyba else 200)
+            if cesta == "/api/karta":
+                test = "test=1" in urllib.parse.urlsplit(self.path).query.split("&")
+                radek, chyba = karta_odpovez(d, test)
+                return self.json({"ok": False, "chyba": chyba} if chyba else {"ok": True, "test": test, "radek": radek}, 400 if chyba else 200)
             if cesta == "/api/knihy":
                 ok = knihy_zapis(str(d["path"]), str(d["op"]), d["data"])
                 return self.json({"ok": ok}, 200 if ok else 400)
@@ -1554,6 +1715,14 @@ def hlidej_kod(srv, interval=3):
         return
 
 
+if __name__ == "__main__" and sys.argv[1:] == ["karty"]:  # kontrola karet pro Minii: co se ukáže a co server odmítl
+    v = karty_nacti()
+    for k in v["karty"]:
+        print("ODPOVĚZENO" if k["odpoved"] else "ČEKÁ", k["id"], "·", k["otazka"], "" if k["obrazek"] else "(bez obrázku)")
+    for o in v["odmitnute"]:
+        print("POZOR", o["id"], "·", o["duvod"])
+    print(v.get("chyba") or "%d karet, %d upozornění" % (len(v["karty"]), len(v["odmitnute"])))
+    sys.exit(1 if v.get("chyba") or v["odmitnute"] else 0)
 if __name__ == "__main__":
     http.server.ThreadingHTTPServer.allow_reuse_address = True
     srv = http.server.ThreadingHTTPServer((HOST, PORT), Obsluha)

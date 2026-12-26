@@ -1,4 +1,21 @@
 /* Domov (směr A, Smaragd 1.4): jen to, co Smaragd nemá. Všechno ostatní je v /design-system/.
    Podle DETAIL.md oddíl 11 zůstává jediné: točení ikony Obnovit při načítání. */
 #obnovit.nacita .ikona { animation: tocit 0.9s linear infinite; }
+/* Rozhodnutí (Vojta 26. 12.): jedna karta na obrazovku, podoba z ukázky skripty/karty_rozhodnuti.py */
+.rozhodnuti { display: flex; flex-direction: column; gap: var(--m-3); max-width: 520px; margin-inline: auto; }
+.rozhodnuti > p, .rozhodnuti > h2 { margin: 0; overflow-wrap: anywhere; }
+.rozhodnuti .vrch { display: flex; justify-content: space-between; align-items: center; min-height: var(--dotyk); }
+.rozhodnuti .vrch > :first-child, .rozhodnuti .vrch > :last-child { min-width: 88px; }
+.rozhodnuti .obr { display: block; width: 100%; padding: 0; border: 0; background: none; border-radius: var(--zaobleni-m); overflow: auto; cursor: zoom-in; }
+.rozhodnuti .obr img { display: block; width: 100%; max-height: 46dvh; object-fit: contain; }
+.rozhodnuti .obr[aria-pressed="true"] { cursor: zoom-out; }
+.rozhodnuti .obr[aria-pressed="true"] img { width: var(--sirka, 200%); max-width: none; max-height: none; }
+.rozhodnuti .volby { display: flex; flex-direction: column; gap: var(--m-2); }
+.rozhodnuti .volby .tlacitko { flex-direction: column; gap: 0; min-height: 52px; height: auto; white-space: normal; }
+.rozhodnuti .volby small { font-weight: 400; font-size: var(--vel-s); }
+.rozhodnuti .volby [aria-pressed="true"] { outline: 3px solid var(--hlavni); outline-offset: 2px; }
+.rozhodnuti .pole { margin: 0; }
+.rozhodnuti .pole textarea { resize: vertical; }
+.rozhodnuti .radek > .tlacitko { flex: none; }
+.rozhodnuti .radek > span { min-width: 0; overflow-wrap: anywhere; }
 @keyframes tocit { to { transform: rotate(360deg); } }

@@ -308,6 +308,8 @@ const hlaskaOsoba = () => `<a class="hlaska cela" href="#prehled" role="button" 
 function kartaProTebe() {
   if (nacitani || (osobaP !== "a" && osobaP !== "v")) return "";
   const r = [], radek = (kam, b, t) => `<a class="radek" href="${kam}"><span class="na-radek"><b>${b}</b> · ${esc(t)}</span>${ik("dal")}</a>`;
+  if (osobaP === "v" && kartyCekaji().length) r.push(`<a class="radek" href="#rozhodnuti" data-ceka-rozhodnuti><b class="na-radek">Čeká ${kartyCekaji().length} rozhodnutí</b>${ik("dal")}</a>`);
+  if (osobaP === "v" && D.karty && D.karty.chyba) r.push(`<a class="radek" href="#rozhodnuti"><span class="na-radek">Rozhodnutí se nenačetla</span>${ik("dal")}</a>`);
   if (osobaP === "v" && (M.otevrene || []).length) r.push(radek("#ukoly-vojta", "Čeká na tebe", mnozne(M.otevrene.length, "věc", "věci", "věcí")));
   // jen čerstvá data a běžící termíny (Design 21. 12.): stará nebo chybějící řádek vynechají, nic se neodhaduje
   const u = M.ukony && !M.ukony.stary ? M.ukony[osobaP.toUpperCase()].filter((x) => x.kdy >= new Date()) : [];
@@ -1024,16 +1026,114 @@ ${tz ? `<section class="karta">${rr({ ...tz, nazev: "Trezor", kdy: "stále" })}<
   return hlavickaPod("Stav Minie") + offlineBlok() + telo;
 }
 
+// ---------- Rozhodnutí (Vojta 26. 12.): jedna otázka na obrazovku, obrázek, varianty, poznámka ----------
+// Karty plní hlavní Minie (data/karty/otazky.json), odpověď jde hned na /api/karta. Dokud ji server nepotvrdí, karta zůstává.
+const vseKarty = () => (D && D.karty && D.karty.karty) || [];
+const kartyCekaji = () => vseKarty().filter((k) => !k.odpoved).sort((a, b) => b.spech - a.spech);
+const POZNAMKY = new Map(); // rozepsané poznámky (id → text), přežijí překreslení i Později
+const R = { fronta: [], i: 0, zPrehledu: false, posila: false, chyba: "" };
+function zacniRozhodnuti() {
+  const c = kartyCekaji();
+  R.fronta = (c.length ? c : vseKarty()).map((k) => k.id); // nic nečeká: rovnou přehled zapsaných odpovědí
+  R.i = c.length ? 0 : R.fronta.length; R.zPrehledu = false; R.chyba = "";
+}
+function kartyFronty() { // fronta drží pořadí celého průchodu; nové karty přibudou na konec, zrušené zmizí
+  const id = R.fronta[R.i], konec = R.i >= R.fronta.length, m = new Map(vseKarty().map((k) => [k.id, k]));
+  R.fronta = R.fronta.filter((x) => m.has(x));
+  for (const k of kartyCekaji()) if (!R.fronta.includes(k.id)) R.fronta.push(k.id);
+  R.i = konec ? R.fronta.length : R.fronta.includes(id) ? R.fronta.indexOf(id) : Math.min(R.i, R.fronta.length);
+  return R.fronta.map((x) => m.get(x));
+}
+function obrazovkaRozhodnuti() {
+  const h = hlavickaPod("Rozhodnutí");
+  if (nacitani) return h + vlevo(kostraKarta("Rozhodnutí", "ukol", 3));
+  if (D.karty && D.karty.chyba) return h + obrazovkaStav("chyba", "Rozhodnutí se nenačetla", "Karty na Macu nejdou přečíst.");
+  const q = kartyFronty();
+  if (!q.length) return h + obrazovkaStav("hotovo", "Nic nečeká", "", { akce: "" });
+  const stav = offline ? `<div class="hlaska" role="status">${ik("offline")}<span>Bez spojení s Macem. Odpovědět půjde po připojení.</span><button type="button" class="tlacitko" data-obnovit>Zkusit znovu</button></div>`
+    : R.chyba ? `<div class="hlaska chyba" role="alert">${ik("chyba")}<span>${esc(R.chyba)}</span></div>` : "";
+  if (R.i >= q.length) {
+    const ceka = q.filter((k) => !k.odpoved).length;
+    return h + `<div class="rozhodnuti">${stav}<section class="karta"><h2>${ceka ? `Zbývá ${ceka}` : "Hotovo"}</h2>`
+      + q.map((k, i) => `<div class="radek"><span>${esc(k.otazka)}<br><b>${k.odpoved ? esc([k.odpoved.volba, k.odpoved.poznamka].filter(Boolean).join(" · ")) : "zatím ne"}</b></span>`
+        + `<button type="button" class="tlacitko" data-karta-jdi="${i}" aria-label="${k.odpoved ? "Změnit" : "Odpovědět"}: ${esc(k.otazka)}">${k.odpoved ? "Změnit" : "Odpovědět"}</button></div>`).join("") + "</section></div>";
+  }
+  const k = q[R.i], o = k.odpoved, vyp = offline || R.posila ? " disabled" : "", pozn = POZNAMKY.get(k.id) ?? (o ? o.poznamka : "");
+  return h + `<div class="rozhodnuti" data-karta="${esc(k.id)}" aria-busy="${R.posila}"><div class="vrch">`
+    + (R.i || R.zPrehledu ? '<button type="button" class="tlacitko jemne" data-karta-zpet>Zpět</button>' : "<span></span>")
+    + `<span class="slabe">${R.i + 1} z ${q.length}</span><button type="button" class="tlacitko jemne" data-karta-pozdeji>${R.zPrehledu || o ? "Dál" : "Později"}</button></div>${stav}`
+    + `<p class="slabe">${esc(k.appka)}${k.spech ? ' <span class="stitek pozor">spěchá</span>' : ""}</p><h2 tabindex="-1" data-karta-otazka>${esc(k.otazka)}</h2>`
+    + (k.obrazek ? `<button type="button" class="obr" aria-pressed="false" aria-label="Zvětšit obrázek" data-karta-obr><img src="${esc(k.obrazek)}" alt=""></button>` : "")
+    + (k.proc ? `<p>${esc(k.proc)}</p>` : "")
+    + `<div class="volby">${k.volby.map((v, i) => `<button type="button" class="tlacitko plne${v.d ? " hlavni" : ""}" data-karta-volba="${i}" aria-pressed="${!!o && o.volba === v.t}"${vyp}>${esc(v.t)}${v.p ? `<small>${esc(v.p)}</small>` : ""}${v.d ? "<small>doporučuju</small>" : ""}</button>`).join("")}</div>`
+    + `<label class="pole"><textarea rows="2" maxlength="2000" placeholder="Jinak nebo poznámka" aria-label="Poznámka" data-karta-pozn>${esc(pozn)}</textarea></label>`
+    + `<button type="button" class="tlacitko plne" data-karta-jen-pozn${vyp}${pozn.trim() ? "" : " hidden"}>Poslat jen poznámku</button>`
+    + (o ? `<button type="button" class="tlacitko jemne plne" data-karta-vzit${vyp}>Vzít odpověď zpět</button>` : "") + "</div>";
+}
+function kresliRozhodnuti(nova = false) {
+  $('[data-obrazovka="rozhodnuti"]').innerHTML = obrazovkaRozhodnuti();
+  ukaz(false);
+  if (nova) { scrollTo(0, 0); const f = $("[data-karta-otazka]") || $('[data-obrazovka="rozhodnuti"] h1'); if (f) f.focus({ preventScroll: true }); }
+}
+function jdiKarta(i, zPrehledu = false) { R.i = Math.max(0, Math.min(R.fronta.length, i)); R.zPrehledu = zPrehledu; R.chyba = ""; kresliRozhodnuti(true); }
+async function posliKartu(volba, zpet = false) {
+  const k = vseKarty().find((x) => x.id === R.fronta[R.i]); if (!k || R.posila || offline) return;
+  const poznamka = zpet ? "" : (POZNAMKY.get(k.id) ?? (k.odpoved ? k.odpoved.poznamka : "")).trim();
+  R.posila = true; R.chyba = ""; $$(".rozhodnuti button:not([data-karta-obr])").forEach((b) => (b.disabled = true));
+  let hotovo = false;
+  try {
+    const r = await fetch("/api/karta" + (TEST ? "?test=1" : ""), { method: "POST", headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout ? AbortSignal.timeout(12000) : undefined,
+      body: JSON.stringify({ id: k.id, otazka: k.otazka, volba, poznamka, zpet }) });
+    const o = await r.json().catch(() => ({}));
+    if (!r.ok || !o.ok) R.chyba = `Neodesláno: ${o.chyba || "Mac odpověděl chybou"}. Zkus to znovu.`;
+    else {
+      hotovo = true;
+      if (TEST && window.domovTest) window.domovTest.karta(o.radek);
+      const odp = zpet ? null : { volba: o.radek.volba, poznamka: o.radek.poznamka, cas: o.radek.cas };
+      const z = vseKarty().find((x) => x.id === k.id); if (z) z.odpoved = odp;
+      POZNAMKY.delete(k.id);
+    }
+  } catch (e) { R.chyba = "Mac odpověď nepotvrdil. Zkus to znovu."; }
+  R.posila = false;
+  if (!hotovo) { kresliRozhodnuti(); nacti(); return; } // nacti pozná výpadek i změněnou otázku
+  if (!zpet) { R.i = R.zPrehledu ? R.fronta.length : R.i + 1; R.zPrehledu = false; }
+  if (aktualni === "rozhodnuti") kresliRozhodnuti(!zpet);
+  nacti();
+}
+document.addEventListener("click", (ev) => {
+  const t = ev.target.closest && ev.target.closest(".rozhodnuti button"); if (!t || t.disabled) return;
+  const d = t.dataset, k = vseKarty().find((x) => x.id === R.fronta[R.i]);
+  if ("kartaJdi" in d) jdiKarta(+d.kartaJdi, true);
+  else if ("kartaZpet" in d) { if (R.zPrehledu) jdiKarta(R.fronta.length); else jdiKarta(R.i - 1); }
+  else if ("kartaPozdeji" in d) jdiKarta(R.zPrehledu ? R.fronta.length : R.i + 1);
+  else if ("kartaVolba" in d) posliKartu(k.volby[+d.kartaVolba].t);
+  else if ("kartaJenPozn" in d) posliKartu(null);
+  else if ("kartaVzit" in d) posliKartu(null, true);
+  else if ("kartaObr" in d) {
+    const velky = t.getAttribute("aria-pressed") !== "true", img = $("img", t), w = t.clientWidth;
+    img.style.setProperty("--sirka", Math.round(Math.max(w * 1.6, Math.min(img.naturalWidth, w * 3))) + "px");
+    t.setAttribute("aria-pressed", velky); t.setAttribute("aria-label", velky ? "Zmenšit obrázek" : "Zvětšit obrázek");
+    if (velky) t.scrollLeft = (t.scrollWidth - w) / 2;
+  }
+});
+document.addEventListener("input", (ev) => {
+  if (!ev.target.matches("[data-karta-pozn]")) return;
+  POZNAMKY.set(R.fronta[R.i], ev.target.value);
+  $("[data-karta-jen-pozn]").hidden = !ev.target.value.trim();
+});
+
 // ---------- Vykreslení ----------
 const OBRAZOVKY = { prehled: obrazovkaPrehled, ukoly: obrazovkaUkoly, nakupy: obrazovkaNakupy, projekty: obrazovkaProjekty,
-  souteze: obrazovkaSouteze, majetek: obrazovkaMajetek, minie: obrazovkaMinie };
-const NAZVY = { prehled: "Přehled", ukoly: "Úkoly", nakupy: "Nákupy", projekty: "Projekty", souteze: "Soutěže", majetek: "Majetek", minie: "Stav Minie" };
-const UROVEN2 = new Set(["souteze", "majetek", "minie", "projekt"]);
+  rozhodnuti: obrazovkaRozhodnuti, souteze: obrazovkaSouteze, majetek: obrazovkaMajetek, minie: obrazovkaMinie };
+const NAZVY = { prehled: "Přehled", ukoly: "Úkoly", nakupy: "Nákupy", projekty: "Projekty", rozhodnuti: "Rozhodnutí", souteze: "Soutěže", majetek: "Majetek", minie: "Stav Minie" };
+const UROVEN2 = new Set(["rozhodnuti", "souteze", "majetek", "minie", "projekt"]);
 
 function vykresli() {
   const otevrene = new Set($$("details[open][data-klic]").map((x) => x.dataset.klic));
   const pp = $("[data-pridat-text]"), ppFokus = !!pp && document.activeElement === pp;
   const osobaFokus = !!document.activeElement && document.activeElement.matches("[data-zmenit-osobu]"); // nová data nesmí sebrat fokus
+  const kp = document.activeElement && document.activeElement.matches("[data-karta-pozn]") ? document.activeElement : null; // rozepsaná poznámka
+  const kpKde = kp && [R.fronta[R.i], kp.selectionStart, kp.selectionEnd], kObr = !!$('[data-karta-obr][aria-pressed="true"]') && R.fronta[R.i];
   M = D ? priprav(D) : null;
   pripravBudovy();
   for (const [id, fn] of Object.entries(OBRAZOVKY)) {
@@ -1046,6 +1146,8 @@ function vykresli() {
   $$("details[data-klic]").forEach((x) => { if (otevrene.has(x.dataset.klic)) x.open = true; });
   const pole = $("[data-hledat]"); if (pole && hledano) { pole.value = hledano; filtruj(); }
   const pp2 = $("[data-pridat-text]"); if (pp2 && ppFokus && !pp2.disabled) { pp2.focus({ preventScroll: true }); pp2.setSelectionRange(pp2.value.length, pp2.value.length); }
+  const kp2 = $("[data-karta-pozn]"); if (kp2 && kpKde && kpKde[0] === R.fronta[R.i]) { kp2.focus({ preventScroll: true }); kp2.setSelectionRange(kpKde[1], kpKde[2]); }
+  if (kObr && kObr === R.fronta[R.i]) { const b = $("[data-karta-obr]"); if (b) b.click(); }
   if (osobaFokus) { const r = $("[data-zmenit-osobu]"); if (r) r.focus({ preventScroll: true }); }
   ukaz(false);
 }
@@ -1066,8 +1168,9 @@ function ukaz(navigace = true) {
   if (stary) { history.replaceState(null, "", "#" + stary); h = stary; }
   h = h || "prehled";
   let cil = h.startsWith("ukoly") ? "ukoly" : h.startsWith("projekt/") ? "projekt" : h;
-  if (!$(`[data-obrazovka="${cil}"]`) || (cil === "projekt" && !h.slice(8))) { cil = "prehled"; h = "prehled"; history.replaceState(null, "", "#prehled"); }
+  if (!$(`[data-obrazovka="${cil}"]`) || (cil === "projekt" && !h.slice(8)) || (cil === "rozhodnuti" && osobaP === "a")) { cil = "prehled"; h = "prehled"; history.replaceState(null, "", "#prehled"); }
   const zmena = cil !== aktualni;
+  if (cil === "rozhodnuti" && navigace && zmena) { zacniRozhodnuti(); $('[data-obrazovka="rozhodnuti"]').innerHTML = D || nacitani ? obrazovkaRozhodnuti() : hlavickaPod("Rozhodnutí") + bezDat(); }
   if (zmena && aktualni) POZICE[aktualni] = scrollY;
   if (UROVEN2.has(cil) && navigace && zmena) { ukaz.zpet = predchozi === "projekty" ? "projekty" : "prehled"; ukaz.delka = UROVEN2.has(aktualni) ? 0 : history.length; }
   $$("[data-obrazovka]").forEach((o) => (o.hidden = o.dataset.obrazovka !== cil));
@@ -1394,6 +1497,7 @@ async function nacti(rucne = false) {
     for (const [id, x] of SOUT_MISTNI) if (x.t < zacatek) SOUT_MISTNI.delete(id); // featura 3 a 5: stav nese server
     if (!TEST) try { localStorage.setItem("domov-data", JSON.stringify({ cas: casDat.toISOString(), d })); } catch (e) { /* plné úložiště */ }
     const klic = JSON.stringify(d, (k, v) => (k === "ted" ? undefined : v));
+    if (osobaP === "v") for (const k of (d.karty && d.karty.karty) || []) if (k.obrazek && !k.odpoved) new Image().src = k.obrazek; // ať je karta vidět i bez spojení
     if (rucne || byl || klic !== klicDat || !D) { D = d; klicDat = klic; vykresli(); } else D.ted = d.ted;
     if (rucne) toast(`Aktualizováno ${casT(casDat)}`);
   } catch (e) {
