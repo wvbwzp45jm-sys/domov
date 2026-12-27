@@ -1109,7 +1109,13 @@ async function posliKartu(volba, zpet = false) {
       const z = vseKarty().find((x) => x.id === k.id); if (z) z.odpoved = odp;
       POZNAMKY.delete(k.id);
     }
-  } catch (e) { R.chyba = "Mac odpověď nepotvrdil. Zkus to znovu."; }
+  } catch (e) { // odpověď se mohla zapsat a ztratilo se jen potvrzení: zeptej se Macu, než ohlásíš chybu
+    const z = await fetch("/api/karty" + (TEST ? "?test=1" : ""), { signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined }).then((r) => r.json()).then((d) => (d.karty || []).find((x) => x.id === k.id)).catch(() => null);
+    if (z && (zpet ? !z.odpoved : z.odpoved && z.odpoved.volba === volba && z.odpoved.poznamka === poznamka)) {
+      hotovo = true; POZNAMKY.delete(k.id);
+      const m = vseKarty().find((x) => x.id === k.id); if (m) m.odpoved = z.odpoved;
+    } else R.chyba = "Mac odpověď nepotvrdil. Zkus to znovu.";
+  }
   R.posila = false;
   if (!hotovo) { kresliRozhodnuti(); nacti(); return; } // nacti pozná výpadek i změněnou otázku
   if (!zpet) { R.i = R.zPrehledu ? R.fronta.length : R.i + 1; R.zPrehledu = false; }
