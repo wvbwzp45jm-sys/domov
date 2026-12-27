@@ -149,3 +149,5 @@ Pro Vojtu na 1 řádek (celý text a Hotovo v listu), Úkoly se otevřou nahoře
 - Hranice v `_karta()`: pole `druh` i text (KARTY_ZAKAZ). Ceny v našich hrách smí, skutečné placení, účty, přihlášení, správce a vydání ne.
 - Obrázky `/karty-obrazky/…` jen z `data/hlaseni` a jen ty, na které karta odkazuje.
 - `?test=1` má vždy zkušební karty (`app/test-karty.json`) a nic nezapisuje. Neověřeno: Safari, skutečný telefon, obrázky bez spojení přes service worker.
+- **Slabé spojení (27. 12., v64 a v65, udělala hlavní Minie):** obrázky karet se načítají dopředu po jednom a při odesílání čekají (`prednactiKarty`), service worker je drží podle verze v adrese. Odpověď se při výpadku pošle jednou znovu (limit 20 s) a pak se appka zeptá `/api/karty`, jestli se zapsala, než ohlásí chybu. Kvůli opakování může mít karta v `odpovedi-domov.jsonl` dva stejné řádky, platí poslední.
+- Server má frontu spojení 128 (`request_queue_size`), výchozích 5 při dávce obrázků spojení odmítalo.
