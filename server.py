@@ -1725,6 +1725,7 @@ if __name__ == "__main__" and sys.argv[1:] == ["karty"]:  # kontrola karet pro M
     sys.exit(1 if v.get("chyba") or v["odmitnute"] else 0)
 if __name__ == "__main__":
     http.server.ThreadingHTTPServer.allow_reuse_address = True
+    http.server.ThreadingHTTPServer.request_queue_size = 128  # výchozích 5 nestačí: při dávce obrázků se spojení odmítala
     srv = http.server.ThreadingHTTPServer((HOST, PORT), Obsluha)
     print(f"Domov běží na http://{HOST}:{PORT}/ (data z {MINIE})", flush=True)
     if os.environ.get("DOMOV_SAMONACTENI", "1") == "1":
