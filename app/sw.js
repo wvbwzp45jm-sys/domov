@@ -1,6 +1,6 @@
 // Domov: service worker. Drží appku (HTML, CSS, JS, písma, ikony) pro start bez sítě.
 // Data (/api/) jdou vždy ze sítě; poslední data si appka drží sama v localStorage.
-const CACHE = "domov-v63";
+const CACHE = "domov-v64";
 const ZAKLAD = ["/", "/app.js", "/app.css", "/manifest.webmanifest",
   "/design-system/tokeny.css", "/design-system/komponenty.css", "/design-system/ikony.svg",
   "/design-system/fonty/brico.woff2", "/design-system/fonty/gmono.woff2",
@@ -15,9 +15,9 @@ self.addEventListener("activate", (e) => {
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== "GET" || url.origin !== location.origin || url.pathname.startsWith("/api/")) return;
-  // Písma a obrázky: nejdřív cache (nemění se).
-  if (/\.(woff2|png)$/.test(url.pathname)) {
-    e.respondWith(caches.match(e.request).then((r) => r || fetch(e.request).then((odp) => { const k = odp.clone(); caches.open(CACHE).then((c) => c.put(e.request, k)); return odp; })));
+  // Písma, obrázky a obrázky karet (adresa nese verzi): nejdřív cache (nemění se).
+  if (/\.(woff2|png)$/.test(url.pathname) || (url.pathname.startsWith("/karty-obrazky/") && url.searchParams.has("v"))) {
+    e.respondWith(caches.match(e.request).then((r) => r || fetch(e.request).then((odp) => { if (odp.ok) { const k = odp.clone(); caches.open(CACHE).then((c) => c.put(e.request, k)); } return odp; })));
     return;
   }
   // Ostatní: nejdřív síť (ať je appka vždy čerstvá), bez sítě cache.

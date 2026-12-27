@@ -1076,14 +1076,30 @@ function kresliRozhodnuti(nova = false) {
   if (nova) { scrollTo(0, 0); const f = $("[data-karta-otazka]") || $('[data-obrazovka="rozhodnuti"] h1'); if (f) f.focus({ preventScroll: true }); }
 }
 function jdiKarta(i, zPrehledu = false) { R.i = Math.max(0, Math.min(R.fronta.length, i)); R.zPrehledu = zPrehledu; R.chyba = ""; kresliRozhodnuti(true); }
+// Obrázky karet dopředu: po jednom a každý jen jednou. Všechny naráz (3,8 MB) na slabém spojení zdržely odeslání odpovědi.
+const predKarty = new Set();
+let predBezi = false;
+async function prednactiKarty(karty) {
+  if (predBezi) return;
+  predBezi = true;
+  for (const k of karty) {
+    if (!k.obrazek || k.odpoved || predKarty.has(k.obrazek)) continue;
+    while (R.posila) await new Promise((r) => setTimeout(r, 500));
+    const ok = await new Promise((r) => { const i = new Image(); i.fetchPriority = "low"; i.onload = () => r(true); i.onerror = () => r(false); i.src = k.obrazek; });
+    if (!ok) break; // bez spojení to zkusí příští načtení
+    predKarty.add(k.obrazek);
+  }
+  predBezi = false;
+}
 async function posliKartu(volba, zpet = false) {
   const k = vseKarty().find((x) => x.id === R.fronta[R.i]); if (!k || R.posila || offline) return;
   const poznamka = zpet ? "" : (POZNAMKY.get(k.id) ?? (k.odpoved ? k.odpoved.poznamka : "")).trim();
   R.posila = true; R.chyba = ""; $$(".rozhodnuti button:not([data-karta-obr])").forEach((b) => (b.disabled = true));
   let hotovo = false;
   try {
-    const r = await fetch("/api/karta" + (TEST ? "?test=1" : ""), { method: "POST", headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout ? AbortSignal.timeout(12000) : undefined,
-      body: JSON.stringify({ id: k.id, otazka: k.otazka, volba, poznamka, zpet }) });
+    const telo = JSON.stringify({ id: k.id, otazka: k.otazka, volba, poznamka, zpet });
+    const posli = () => fetch("/api/karta" + (TEST ? "?test=1" : ""), { method: "POST", headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined, body: telo });
+    const r = await posli().catch(() => posli()); // slabé spojení: jednou zkusí znovu, platí poslední řádek karty
     const o = await r.json().catch(() => ({}));
     if (!r.ok || !o.ok) R.chyba = `Neodesláno: ${o.chyba || "Mac odpověděl chybou"}. Zkus to znovu.`;
     else {
@@ -1497,7 +1513,7 @@ async function nacti(rucne = false) {
     for (const [id, x] of SOUT_MISTNI) if (x.t < zacatek) SOUT_MISTNI.delete(id); // featura 3 a 5: stav nese server
     if (!TEST) try { localStorage.setItem("domov-data", JSON.stringify({ cas: casDat.toISOString(), d })); } catch (e) { /* plné úložiště */ }
     const klic = JSON.stringify(d, (k, v) => (k === "ted" ? undefined : v));
-    if (osobaP === "v") for (const k of (d.karty && d.karty.karty) || []) if (k.obrazek && !k.odpoved) new Image().src = k.obrazek; // ať je karta vidět i bez spojení
+    if (osobaP === "v") prednactiKarty((d.karty && d.karty.karty) || []); // ať je karta vidět i bez spojení
     if (rucne || byl || klic !== klicDat || !D) { D = d; klicDat = klic; vykresli(); } else D.ted = d.ted;
     if (rucne) toast(`Aktualizováno ${casT(casDat)}`);
   } catch (e) {
