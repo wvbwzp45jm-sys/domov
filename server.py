@@ -712,6 +712,49 @@ def knihy_zapis(cesta, op, data):
     return True
 
 
+def _kus_knihobotu(url):
+    """Číslo kusu z odkazu (knihobot.cz/g/<titul>/b/<kus>), bez kusu jen titul. None = není to stránka knihy na Knihobotu."""
+    m = re.match(r"^https://(?:www\.)?knihobot\.cz/g/(\d+)(?:/b/(\d+))?(?:[/?#]|$)", url)
+    return None if not m else ("b" + m.group(2) if m.group(2) else "g" + m.group(1))
+
+
+def knihy_navrh(d, test=False):
+    """Návrh nižší ceny knihy v prodeji (28. 12.). Zapisuje ho kontrola cen, potvrzuje Vojta nebo Anička na kartě.
+    Mění jen priceProposal, cenu samotnou nikdy. Vrací (návrh, chyba); chyba je kód, podle kterého skript pozná, proč ne."""
+    ident, cena, url = d.get("id"), d.get("price"), d.get("url")
+    kus = _kus_knihobotu(url) if isinstance(url, str) and len(url) <= 300 else None
+    if not isinstance(ident, str) or isinstance(cena, bool) or not isinstance(cena, int) or not 0 < cena < 1_000_000 or not kus:
+        return None, "neplatná data"
+    if any(d.get(k) is not None and (not isinstance(d[k], str) or len(d[k]) > 300) for k in ("edition", "reason", "seenAt")):
+        return None, "neplatná data"
+    videno = d.get("seenAt") or datetime.datetime.now().astimezone().isoformat(timespec="seconds")
+    try:
+        datetime.datetime.fromisoformat(videno.replace("Z", "+00:00"))
+    except ValueError:
+        return None, "neplatná data"
+    navrh = {"price": cena, "url": url, "edition": d.get("edition") or "", "seenAt": videno, "reason": d.get("reason") or ""}
+    p = os.path.join(MINIE, "data/knihy.json")
+    with ZAMEK, open(p + ".lock", "w") as zamek:
+        fcntl.flock(zamek, fcntl.LOCK_EX)
+        with open(p, encoding="utf-8") as f:
+            data = json.load(f)
+        b = data.get("books", {}).get(ident)
+        if b is None:
+            return None, "kniha neexistuje"
+        if b.get("state") != "v-prodeji":
+            return None, "není v prodeji"
+        if b.get("listPrice") is not None and cena >= b["listPrice"]:
+            return None, "není nižší"
+        if any(z.get("price") == cena and _kus_knihobotu(z.get("url") or "") == kus for z in b.get("priceRejected") or []):
+            return None, "zamítnuto"
+        if not test:
+            b["priceProposal"] = navrh
+            with open(p + ".tmp", "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False, indent=1)
+            os.replace(p + ".tmp", p)
+    return navrh, None
+
+
 def knihy_prehled():
     knihy = knihy_nacti()["books"]
     nove = [b for b in knihy.values() if b.get("state") == "nalezeno"]
@@ -723,11 +766,13 @@ def knihy_prehled():
         if b.get("payout") is not None:
             return b["payout"]
         return 0.8 * b["salePrice"] - 29 if b.get("salePrice") else None
+    def cena(b):  # skutečná cena v prodeji má přednost před odhadem
+        return b.get("listPrice") or b.get("estSale")
     drzene = [b for b in knihy.values() if b.get("state") in ("koupeno", "na-ceste", "doma", "odeslano", "v-prodeji")]
     prodane = [b for b in knihy.values() if b.get("state") == "prodano"]
     penize = {"vydelano": round(sum(vyplata(b) - naklad(b) for b in prodane if vyplata(b) is not None)),
               "prodano": len(prodane), "v_obehu": len(drzene),
-              "ocekavano": round(sum(0.8 * b["estSale"] - 29 - naklad(b) for b in drzene if b.get("estSale")))}
+              "ocekavano": round(sum(0.8 * cena(b) - 29 - naklad(b) for b in drzene if cena(b)))}
     return {"celkem": len(knihy), "nalezeno": len(nove), "penize": penize,
             "top": [{k: b.get(k) for k in ("title", "source", "askPrice", "profit", "tier", "auction", "auctionEnd", "listingUrl")}
                     for b in nove[:6]]}
@@ -1636,7 +1681,7 @@ class Obsluha(http.server.SimpleHTTPRequestHandler):
 
     def do_POST(self):
         cesta = urllib.parse.urlsplit(self.path).path
-        if cesta not in ("/api/ukol", "/api/odpoved", "/api/knihy", "/api/pripominka", "/api/souteze", "/api/plan", "/api/karta"):
+        if cesta not in ("/api/ukol", "/api/odpoved", "/api/knihy", "/api/knihy/navrh", "/api/pripominka", "/api/souteze", "/api/plan", "/api/karta"):
             return self.send_error(405)
         # Jen z vlastní stránky: JSON a Origin (pokud je) ze stejného hostitele.
         origin = self.headers.get("Origin")
@@ -1657,6 +1702,11 @@ class Obsluha(http.server.SimpleHTTPRequestHandler):
             if cesta == "/api/knihy":
                 ok = knihy_zapis(str(d["path"]), str(d["op"]), d["data"])
                 return self.json({"ok": ok}, 200 if ok else 400)
+            if cesta == "/api/knihy/navrh":  # ?test=1 jen ověří
+                test = "test=1" in urllib.parse.urlsplit(self.path).query.split("&")
+                navrh, chyba = knihy_navrh(d, test)
+                kod = {None: 200, "neplatná data": 400, "kniha neexistuje": 404}.get(chyba, 409)
+                return self.json({"ok": False, "chyba": chyba} if chyba else {"ok": True, "test": test, "navrh": navrh}, kod)
             if cesta == "/api/pripominka":
                 test = "test=1" in urllib.parse.urlsplit(self.path).query.split("&")
                 radek, chyba = pripominka_do_fronty(d, test)

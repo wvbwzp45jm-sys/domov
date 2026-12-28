@@ -151,3 +151,9 @@ Pro Vojtu na 1 řádek (celý text a Hotovo v listu), Úkoly se otevřou nahoře
 - `?test=1` má vždy zkušební karty (`app/test-karty.json`) a nic nezapisuje. Neověřeno: Safari, skutečný telefon, obrázky bez spojení přes service worker.
 - **Slabé spojení (27. 12., v64 a v65, udělala hlavní Minie):** obrázky karet se načítají dopředu po jednom a při odesílání čekají (`prednactiKarty`), service worker je drží podle verze v adrese. Odpověď se při výpadku pošle jednou znovu (limit 20 s) a pak se appka zeptá `/api/karty`, jestli se zapsala, než ohlásí chybu. Kvůli opakování může mít karta v `odpovedi-domov.jsonl` dva stejné řádky, platí poslední.
 - Server má frontu spojení 128 (`request_queue_size`), výchozích 5 při dávce obrázků spojení odmítalo.
+
+## Knihy: cena v prodeji (28. 12.)
+
+- `POST /api/knihy/navrh` zapíše ke knize v prodeji návrh nižší ceny (`priceProposal`), cenu samotnou nemění. `?test=1` jen ověří. Volá ho kontrola cen z relace Knihy, potvrzuje se na kartě. Popis polí: `~/minie/projekty/knizni-nakupy/README.md`.
+- Očekávaný zisk v přehledu počítá se skutečnou cenou (`listPrice`), bez ní s odhadem.
+- Neověřeno: Safari a skutečný telefon s klávesnicí.
