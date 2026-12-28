@@ -686,6 +686,75 @@ def knihy_nacti():
     return d
 
 
+# Původní odhady (Vojta 28. 12.): estFirst při nálezu a estBuy při koupi se jednou zapíšou a dál nemění, změny estSale jdou do
+# estHistory. Platí kopie v data/knihy-odhady.json; do knihy.json se podle ní vracejí i po zápisu skriptu přímo do souboru.
+# Bez toho souboru se nedělá nic (zakládá ho skripty/knihy_odhady.py doplnit, ať se za původní nevydá dnešní odhad).
+KNIHY_KOUPENE = ("koupeno", "na-ceste", "doma", "odeslano", "v-prodeji", "prodano")
+KNIHY_ODHADY = ("estFirst", "estBuy", "estHistory")
+
+
+def _json_zapis(p, d):
+    with open(p + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(d, f, ensure_ascii=False, indent=1)
+    os.replace(p + ".tmp", p)
+
+
+def knihy_odhady(d, via):
+    """Srovná odhady v načtených knihách d (volat pod zámkem). Vrací True, když se v knihách něco změnilo."""
+    p = os.path.join(MINIE, "data/knihy-odhady.json")
+    if not os.path.exists(p):
+        return False
+    with open(p, encoding="utf-8") as f:
+        o = json.load(f)
+    pred, zmena, ted = json.dumps(o, sort_keys=True), False, datetime.datetime.now().astimezone().isoformat(timespec="seconds")
+    for ident, b in d["books"].items():
+        est, z = b.get("estSale"), o.get(ident)
+        if z is None:
+            z = o[ident] = {"est": None}
+        if est != z.get("est"):
+            if est is not None and z.get("est") is None and not z.get("estFirst"):
+                z["estFirst"] = {"price": est, "at": b.get("createdAt") or ted}
+            elif est is not None:
+                z.setdefault("estHistory", []).append({"price": est, "at": ted, "via": via})
+            z["est"] = est
+        koupe = [h.get("at") for h in b.get("history") or [] if h.get("state") in KNIHY_KOUPENE]
+        if koupe or b.get("state") in KNIHY_KOUPENE:
+            if not z.get("koupeno"):
+                z["koupeno"] = True
+                if est is not None:
+                    z["estBuy"] = {"price": est, "at": koupe[0] if koupe else ted}
+        elif z.pop("koupeno", None):  # koupě vzatá zpět tlačítkem Vrátit: kniha koupená nebyla
+            z.pop("estBuy", None)
+        for k in KNIHY_ODHADY:
+            if b.get(k) != z.get(k):
+                zmena = True
+                if k in z:
+                    b[k] = z[k]
+                else:
+                    b.pop(k)
+    if json.dumps(o, sort_keys=True) != pred:
+        _json_zapis(p, o)
+    return zmena
+
+
+def hlidej_odhady(interval=5):
+    """Skripty zapisují knihy přímo do souboru: po každé změně se odhady srovnají."""
+    p, videno = os.path.join(MINIE, "data/knihy.json"), None
+    while True:
+        try:
+            if os.stat(p).st_mtime_ns != videno:
+                with ZAMEK, open(p + ".lock", "w") as zamek:
+                    fcntl.flock(zamek, fcntl.LOCK_EX)
+                    with open(p, encoding="utf-8") as f:
+                        d = json.load(f)
+                    if knihy_odhady(d, "skript"):
+                        _json_zapis(p, d)
+                    videno = os.stat(p).st_mtime_ns
+        except Exception as e:  # rozepsaný nebo poškozený soubor: nesahat, zkusit znovu
+            print(f"odhady knih: {e}", flush=True)
+        threading.Event().wait(interval)
+
+
 def knihy_zapis(cesta, op, data):
     """op set = celý dokument, update = jen dané položky existujícího. Cesta kolekce/id."""
     m = re.match(r"^(books|feedback)/([A-Za-z0-9_-]{1,80})$", cesta)
@@ -700,12 +769,14 @@ def knihy_zapis(cesta, op, data):
                 json.load(f)
         d = knihy_nacti()
         kol, ident = m.groups()
+        knihy_odhady(d, "skript")  # co mezitím zapsaly skripty
         if op == "update":
             if ident not in d[kol]:
                 return False
             d[kol][ident].update(data)
         else:
             d[kol][ident] = data
+        knihy_odhady(d, "ručně")
         with open(p + ".tmp", "w", encoding="utf-8") as f:
             json.dump(d, f, ensure_ascii=False, indent=1)
         os.replace(p + ".tmp", p)
@@ -1786,6 +1857,7 @@ if __name__ == "__main__":
     print(f"Domov běží na http://{HOST}:{PORT}/ (data z {MINIE})", flush=True)
     if os.environ.get("DOMOV_SAMONACTENI", "1") == "1":
         threading.Thread(target=hlidej_kod, args=(srv,), daemon=True).start()
+        threading.Thread(target=hlidej_odhady, daemon=True).start()
     srv.serve_forever()
     if getattr(hlidej_kod, "znovu", False):
         srv.server_close()
