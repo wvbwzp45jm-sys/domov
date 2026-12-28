@@ -720,10 +720,16 @@ def _kus_knihobotu(url):
 
 def knihy_navrh(d, test=False):
     """Návrh nižší ceny knihy v prodeji (28. 12.). Zapisuje ho kontrola cen, potvrzuje Vojta nebo Anička na kartě.
+    S kind "sold" je to návrh „možná prodáno“ (náš kus z Knihobotu zmizel): bez ceny a jen s číslem kusu v odkazu.
     Mění jen priceProposal, cenu samotnou nikdy. Vrací (návrh, chyba); chyba je kód, podle kterého skript pozná, proč ne."""
     ident, cena, url = d.get("id"), d.get("price"), d.get("url")
     kus = _kus_knihobotu(url) if isinstance(url, str) and len(url) <= 300 else None
-    if not isinstance(ident, str) or isinstance(cena, bool) or not isinstance(cena, int) or not 0 < cena < 1_000_000 or not kus:
+    prodano = d.get("kind") == "sold"
+    if not isinstance(ident, str) or not kus or d.get("kind") not in (None, "sold"):
+        return None, "neplatná data"
+    if prodano and (cena is not None or not kus.startswith("b")):
+        return None, "neplatná data"
+    if not prodano and (isinstance(cena, bool) or not isinstance(cena, int) or not 0 < cena < 1_000_000):
         return None, "neplatná data"
     if any(d.get(k) is not None and (not isinstance(d[k], str) or len(d[k]) > 300) for k in ("edition", "reason", "seenAt")):
         return None, "neplatná data"
@@ -732,7 +738,7 @@ def knihy_navrh(d, test=False):
         datetime.datetime.fromisoformat(videno.replace("Z", "+00:00"))
     except ValueError:
         return None, "neplatná data"
-    navrh = {"price": cena, "url": url, "edition": d.get("edition") or "", "seenAt": videno, "reason": d.get("reason") or ""}
+    navrh = {**({"kind": "sold"} if prodano else {"price": cena}), "url": url, "edition": d.get("edition") or "", "seenAt": videno, "reason": d.get("reason") or ""}
     p = os.path.join(MINIE, "data/knihy.json")
     with ZAMEK, open(p + ".lock", "w") as zamek:
         fcntl.flock(zamek, fcntl.LOCK_EX)
@@ -743,9 +749,9 @@ def knihy_navrh(d, test=False):
             return None, "kniha neexistuje"
         if b.get("state") != "v-prodeji":
             return None, "není v prodeji"
-        if b.get("listPrice") is not None and cena >= b["listPrice"]:
+        if not prodano and b.get("listPrice") is not None and cena >= b["listPrice"]:
             return None, "není nižší"
-        if any(z.get("price") == cena and _kus_knihobotu(z.get("url") or "") == kus for z in b.get("priceRejected") or []):
+        if any(z.get("kind") == d.get("kind") and z.get("price") == cena and _kus_knihobotu(z.get("url") or "") == kus for z in b.get("priceRejected") or []):
             return None, "zamítnuto"
         if not test:
             b["priceProposal"] = navrh

@@ -154,6 +154,6 @@ Pro Vojtu na 1 řádek (celý text a Hotovo v listu), Úkoly se otevřou nahoře
 
 ## Knihy: cena v prodeji (28. 12.)
 
-- `POST /api/knihy/navrh` zapíše ke knize v prodeji návrh nižší ceny (`priceProposal`), cenu samotnou nemění. `?test=1` jen ověří. Volá ho kontrola cen z relace Knihy, potvrzuje se na kartě. Popis polí: `~/minie/projekty/knizni-nakupy/README.md`.
+- `POST /api/knihy/navrh` zapíše ke knize v prodeji návrh nižší ceny (`priceProposal`), cenu samotnou nemění. `?test=1` jen ověří. S `kind: "sold"` je to návrh „možná prodáno“. Volá ho kontrola cen z relace Knihy, potvrzuje se na kartě. Popis polí: `~/minie/projekty/knizni-nakupy/README.md`.
 - Očekávaný zisk v přehledu počítá se skutečnou cenou (`listPrice`), bez ní s odhadem.
 - Neověřeno: Safari a skutečný telefon s klávesnicí.
