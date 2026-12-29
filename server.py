@@ -976,7 +976,7 @@ def ulohy_claude(ted):
             stav, pozn = "ok", "Právě běží."
         elif ocekavano and (not posledni or posledni < ocekavano - datetime.timedelta(minutes=5)):
             stav = "pozor" if posledni else "ceka"
-            pozn = "Neproběhla v %s." % ocekavano.strftime("%-d. %-m. %-H:%M") if posledni else "Zatím neběžela."
+            pozn = "Neproběhla %s." % ocekavano.strftime("%-d. %-m. v %-H:%M") if posledni else "Zatím neběžela."
         elif not posledni:
             stav, pozn = "ceka", "Zatím neběžela."
         out.append({"id": u.get("id"), "nazev": u.get("nazev") or u.get("id"), "kdy": cron_cesky(u.get("cron")),
@@ -989,7 +989,8 @@ RUTINY_NAZVY = {
     "strazce": "Strážce (hlídá aplikace)", "souhrn": "Ranní souhrn (skript)", "ceny": "Pondělní ceny",
     "test-exportu": "Test exportu po startu", "homeassistant": "Home Assistant", "souteze": "Soutěže (skript)", "diagnostika": "Diagnostika",
     "pripominky": "Připomínky z Domova", "dejiny-web": "Web Dějin domu", "knihy-carkod": "Knihy: čtečka čárových kódů",
-    "lego": "LEGO: hlídání cen", "zaloha": "Noční záloha",
+    "lego": "LEGO: hlídání cen", "zaloha": "Noční záloha", "zatez": "Zátěž Macu",
+    "testflight": "Mirasky: noční build", "testflight-mapemo": "Mapemo: noční build",
 }
 
 
@@ -1051,7 +1052,11 @@ def rutiny_launchd(ted):
         label = d.get("Label", os.path.basename(p)[:-6])
         jmeno = label.replace("cz.minie.", "")
         kdy, crony, interval = _plan_launchd(d)
+        # Buildy píšou každý běh do vlastního souboru (testflight-20261229-0230.log): platí nejnovější z nich
         log = os.path.join(MINIE, "logy", jmeno + ".log")
+        behy = glob.glob(os.path.join(MINIE, "logy", glob.escape(jmeno) + "-" + "[0-9]" * 8 + "-" + "[0-9]" * 4 + ".log"))
+        if behy:
+            log = max([log] * os.path.exists(log) + behy, key=os.path.getmtime)
         try:
             posledni = datetime.datetime.fromtimestamp(os.path.getmtime(log)).astimezone()
         except OSError:
@@ -1074,7 +1079,7 @@ def rutiny_launchd(ted):
             ocek = max(filter(None, (cron_predchozi(c, ted - datetime.timedelta(minutes=10)) for c in crony)), default=None)
             nainst = datetime.datetime.fromtimestamp(os.path.getmtime(p)).astimezone()
             if ocek and ocek > nainst and (not posledni or posledni < ocek):
-                stav, pozn = "pozor", "Neproběhla v %s." % ocek.strftime("%-d. %-m. %-H:%M")
+                stav, pozn = "pozor", "Neproběhla %s." % ocek.strftime("%-d. %-m. v %-H:%M")
             elif not posledni:
                 stav, pozn = "ceka", "Zatím neběžela."
         elif interval:

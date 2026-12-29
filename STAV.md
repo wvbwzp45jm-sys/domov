@@ -158,3 +158,9 @@ Pro Vojtu na 1 řádek (celý text a Hotovo v listu), Úkoly se otevřou nahoře
 - Očekávaný zisk v přehledu počítá se skutečnou cenou (`listPrice`), bez ní s odhadem.
 - Neověřeno: Safari a skutečný telefon s klávesnicí.
 - Původní odhady (`knihy_odhady`, vlákno `hlidej_odhady`): server drží `estFirst`, `estBuy` a `estHistory` podle `~/minie/data/knihy-odhady.json`, i když skript zapíše přímo do `knihy.json`. Bez toho souboru nedělá nic.
+
+## Průchod celé appky (29. 12., v66)
+
+- 390 px, všechny stránky i projekty, volby Vojta / Anička / Společný / bez volby, stavy prázdný, chyba, hodně, nejhorší, offline, načítání: nic nepřetéká, žádná chyba v konzoli (kromě registrace service workeru v panelu prohlížeče, viz výš).
+- Opraveno: falešné „neproběhla“ u nočních buildů (server bere i logy `<rutina>-RRRRMMDD-HHMM.log`), jméno rutiny v upozornění, data ve výhrách a LEGO česky, „Čekají 3 rozhodnutí“, skloňování v Knihách a LEGO, čas soutěží (5:00), Připomínky a Kalendář mají v Stavu Minie každý svůj čas.
+- Neověřeno: Safari, skutečný telefon, tmavý a světlý režim zvlášť, klepnutí na zápisy (jen čtení).

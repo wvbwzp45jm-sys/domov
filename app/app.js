@@ -23,6 +23,7 @@ const DNY = ["ne", "po", "út", "st", "čt", "pá", "so"];
 const casZ = (iso) => (iso && iso.length >= 16 ? esc(String(iso).slice(11, 16).replace(/^0/, "")) : "");
 const denZ = (iso) => { const [y, mo, dd] = String(iso).slice(0, 10).split("-"); return `${N(dd)}. ${N(mo)}.`; };
 const casT = (d) => `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
+const isoCz = (t) => String(t ?? "").replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, (_, y, mo, dd) => `${N(dd)}. ${N(mo)}. ${y}`); // datum uvnitř textu z dat
 const den0 = (y, m, d) => new Date(y, m - 1, d);
 
 // ---------- Stav appky ----------
@@ -210,7 +211,7 @@ function priprav(d) {
   const vse = [...((u.claude || {}).ulohy || []), ...((u.launchd || {}).rutiny || [])];
   m.spatne = vse.filter((x) => x.stav === "pozor" || x.stav === "chyba");
   m.hlasky = [...(Array.isArray(d.upozorneni) ? d.upozorneni : []).map(cisty).filter(Boolean),
-    ...m.spatne.map((x) => cisty(x.pozn || `${cisty(x.nazev)} nedoběhla. Podívám se na to.`))];
+    ...m.spatne.map((x) => cisty(x.pozn ? `${x.nazev}: ${x.pozn}` : `${x.nazev} nedoběhla. Podívám se na to.`))];
   if (!d.souteze_stat || typeof d.souteze_stat !== "object" || !d.souteze_stat.celkem) m.chyby.add("souteze");
   try { pripravSouteze(d, m); } catch (e) { m.ukony = null; m.kUplatneni = []; m.vyhryDnes = []; } // featura 3 a 5: chyba dat nesmí shodit zbytek
   return m;
@@ -308,7 +309,7 @@ const hlaskaOsoba = () => `<a class="hlaska cela" href="#prehled" role="button" 
 function kartaProTebe() {
   if (nacitani || (osobaP !== "a" && osobaP !== "v")) return "";
   const r = [], radek = (kam, b, t) => `<a class="radek" href="${kam}"><span class="na-radek"><b>${b}</b> · ${esc(t)}</span>${ik("dal")}</a>`;
-  if (osobaP === "v" && kartyCekaji().length) r.push(`<a class="radek" href="#rozhodnuti" data-ceka-rozhodnuti><b class="na-radek">Čeká ${kartyCekaji().length} rozhodnutí</b>${ik("dal")}</a>`);
+  if (osobaP === "v" && kartyCekaji().length) r.push(`<a class="radek" href="#rozhodnuti" data-ceka-rozhodnuti><b class="na-radek">${[2, 3, 4].includes(kartyCekaji().length) ? "Čekají" : "Čeká"} ${kartyCekaji().length} rozhodnutí</b>${ik("dal")}</a>`);
   if (osobaP === "v" && D.karty && D.karty.chyba) r.push(`<a class="radek" href="#rozhodnuti"><span class="na-radek">Rozhodnutí se nenačetla</span>${ik("dal")}</a>`);
   if (osobaP === "v" && (M.otevrene || []).length) r.push(radek("#ukoly-vojta", "Čeká na tebe", mnozne(M.otevrene.length, "věc", "věci", "věcí")));
   // jen čerstvá data a běžící termíny (Design 21. 12.): stará nebo chybějící řádek vynechají, nic se neodhaduje
@@ -908,14 +909,14 @@ const LISTY = {};
 function obrazovkaSouteze() {
   let telo;
   if (nacitani) telo = '<div class="mrizka"><div>' + kostraKarta("Dnes", "soutez", 1) + kostraKarta("Výhry", "soutez", 3) + "</div><div>" + kostraKarta("Celkem", "cena", 2) + "</div></div>";
-  else if (M.chyby.has("souteze")) telo = obrazovkaStav("chyba", "Soutěže se nenačetly", "Statistiku přepisuji každé ráno v 6:15. Zkusím to znovu při obnovení.", { cas: "Ostatní části appky jsou v pořádku" });
+  else if (M.chyby.has("souteze")) telo = obrazovkaStav("chyba", "Soutěže se nenačetly", "Statistiku přepisuji každé ráno po 5:00. Zkusím to znovu při obnovení.", { cas: "Ostatní části appky jsou v pořádku" });
   else {
     const s = D.souteze_stat, c = s.celkem;
     const souhrn = cisty(String(D.souteze || "").split("\n")[0].replace("SOUHRN:", ""));
     const odp = souhrn ? souhrn[0].toUpperCase() + souhrn.slice(1) : "Dnes se nehrálo";
     const vyhry = [...(s.vyhry || [])].sort((a, b) => String(b.datum).localeCompare(String(a.datum)))
       .sort((a, b) => (a.stav === "uplatněno") - (b.stav === "uplatněno") || !String(a.stav).includes("dnes") - !String(b.stav).includes("dnes"));
-    const rv = (v) => { const t = esc(cisty(v.nazev)); return `<div class="radek"><span>${v.stav !== "uplatněno" ? `<b>${t}</b>` : t}<span class="slabe"> · ${esc(v.stav)}</span></span><span class="vpravo">${v.hodnota_kc ? kc(v.hodnota_kc) : ""}</span></div>`; };
+    const rv = (v) => { const t = esc(cisty(v.nazev)); return `<div class="radek"><span>${v.stav !== "uplatněno" ? `<b>${t}</b>` : t}<span class="slabe"> · ${esc(isoCz(v.stav))}</span></span><span class="vpravo">${v.hodnota_kc ? kc(v.hodnota_kc) : ""}</span></div>`; };
     const nv = vyhry.length;
     LISTY.vyhry = `<h2 id="list-nadpis">Výhry ${nv}</h2>${vyhry.map(rv).join("")}`;
     const kVyhry = nv ? `<section class="karta"><h2>${ik("soutez")}Výhry ${nv}${nv > 3 ? vsechnyH2("vyhry", nv, `Všechny výhry, ${nv}`) : ""}</h2>${vyhry.slice(0, 3).map(rv).join("")}</section>`
@@ -1014,7 +1015,7 @@ function obrazovkaMinie() {
       return `<div class="radek"><span>${esc(cisty(x.nazev))}<span class="slabe"> · ${esc(x.kdy || "")}</span>${pozn}</span><span class="stitek${tr ? " " + tr : ""}"><span class="tecka"></span>${txt}</span></div>`; };
     const spatneCl = cl.filter((x) => x.stav === "chyba" || x.stav === "pozor").length, spatneLd = ld.filter((x) => x.stav === "chyba" || x.stav === "pozor").length;
     const tz = u.trezor;
-    const casy = [["Připomínky a kalendář", String(D.export_cas || "").replace(" ", "T")], ["Soutěže", D.souteze_cas || ""],
+    const casy = [["Připomínky", D.pripominky_cas || String(D.export_cas || "").replace(" ", "T")], ["Kalendář", (D.kalendar_tyden || {}).cas || ""], ["Soutěže", D.souteze_cas || ""],
       ["Úlohy Minie", (u.claude || {}).cas || ""], ["Majetek", (D.majetek || {}).aktualizovano || ""], ["Domov", D.ted || ""]];
     const rc = casy.filter(([, c]) => c).map(([nz, c]) => `<div class="radek"><span>${nz}</span><span class="vpravo">${denZ(c)} ${casZ(c)}</span></div>`).join("");
     telo = `<div class="mrizka"><div>${odp}${upoz}${limity}</div><div>
