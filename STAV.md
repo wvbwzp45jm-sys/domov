@@ -164,3 +164,8 @@ Pro Vojtu na 1 řádek (celý text a Hotovo v listu), Úkoly se otevřou nahoře
 - 390 px, všechny stránky i projekty, volby Vojta / Anička / Společný / bez volby, stavy prázdný, chyba, hodně, nejhorší, offline, načítání: nic nepřetéká, žádná chyba v konzoli (kromě registrace service workeru v panelu prohlížeče, viz výš).
 - Opraveno: falešné „neproběhla“ u nočních buildů (server bere i logy `<rutina>-RRRRMMDD-HHMM.log`), jméno rutiny v upozornění, data ve výhrách a LEGO česky, „Čekají 3 rozhodnutí“, skloňování v Knihách a LEGO, čas soutěží (5:00), Připomínky a Kalendář mají v Stavu Minie každý svůj čas.
 - Neověřeno: Safari, skutečný telefon, tmavý a světlý režim zvlášť, klepnutí na zápisy (jen čtení).
+
+## Knihy: platby (30. 12.)
+
+- `POST /api/knihy` bere nepovinné `pred` (položky, jak je stránka viděla před změnou). Když se mezitím změnily, vrátí 409 a nic nezapíše. Posílá ho stránka Knihy u plateb. Popis polí a přehledu: `~/minie/projekty/knizni-nakupy/README.md`.
+- Neověřeno: Safari a skutečný telefon.

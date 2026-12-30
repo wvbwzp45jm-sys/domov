@@ -755,8 +755,9 @@ def hlidej_odhady(interval=5):
         threading.Event().wait(interval)
 
 
-def knihy_zapis(cesta, op, data):
-    """op set = celý dokument, update = jen dané položky existujícího. Cesta kolekce/id."""
+def knihy_zapis(cesta, op, data, pred=None):
+    """op set = celý dokument, update = jen dané položky existujícího. Cesta kolekce/id.
+    pred = položky, jak je stránka viděla před změnou; když se mezitím změnily, nic se nezapíše a vrátí se None."""
     m = re.match(r"^(books|feedback)/([A-Za-z0-9_-]{1,80})$", cesta)
     if not m or op not in ("set", "update") or not isinstance(data, dict):
         return False
@@ -773,6 +774,8 @@ def knihy_zapis(cesta, op, data):
         if op == "update":
             if ident not in d[kol]:
                 return False
+            if any(d[kol][ident].get(k) != v for k, v in (pred or {}).items()):
+                return None
             d[kol][ident].update(data)
         else:
             d[kol][ident] = data
@@ -1782,8 +1785,9 @@ class Obsluha(http.server.SimpleHTTPRequestHandler):
                 radek, chyba = karta_odpovez(d, test)
                 return self.json({"ok": False, "chyba": chyba} if chyba else {"ok": True, "test": test, "radek": radek}, 400 if chyba else 200)
             if cesta == "/api/knihy":
-                ok = knihy_zapis(str(d["path"]), str(d["op"]), d["data"])
-                return self.json({"ok": ok}, 200 if ok else 400)
+                pred = d.get("pred") if isinstance(d.get("pred"), dict) else None
+                ok = knihy_zapis(str(d["path"]), str(d["op"]), d["data"], pred)
+                return self.json({"ok": bool(ok)}, 200 if ok else 409 if ok is None else 400)
             if cesta == "/api/knihy/navrh":  # ?test=1 jen ověří
                 test = "test=1" in urllib.parse.urlsplit(self.path).query.split("&")
                 navrh, chyba = knihy_navrh(d, test)
