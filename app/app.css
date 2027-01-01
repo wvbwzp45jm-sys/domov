@@ -19,3 +19,26 @@
 .rozhodnuti .radek > .tlacitko { flex: none; }
 .rozhodnuti .radek > span { min-width: 0; overflow-wrap: anywhere; }
 @keyframes tocit { to { transform: rotate(360deg); } }
+/* Režim připomínek (Vojta 31. 12., pripominky.js): z hotových částí Smaragdu, tady jen umístění. Obrys je stejný jako u vybrané volby výš. */
+.pripominky { position: fixed; inset: 0; z-index: calc(var(--vrstva-toast) + 10); }
+.pripominky[hidden] { display: none; }
+.pripominky .vrstva { position: absolute; inset: 0; overflow: hidden; cursor: crosshair; touch-action: none; user-select: none; -webkit-user-select: none; box-shadow: inset 0 0 0 3px var(--hlavni); }
+.pripominky .obrys { position: absolute; pointer-events: none; outline: 2px solid var(--hlavni); border-radius: var(--zaobleni-xs); background: var(--sklo-zelene); }
+.pripominky .obrys[hidden] { display: none; }
+.pripominky .obrys.vybrany { outline-width: 3px; outline-offset: 2px; background: none; }
+.pripominky .panel { position: absolute; right: var(--m-4); bottom: var(--m-4); width: min(360px, calc(100vw - 2 * var(--m-4))); max-height: calc(100dvh - 2 * var(--m-4)); overflow: auto; margin: 0; padding: var(--m-4); box-shadow: var(--stin-vysoky); }
+.pripominky .panel.vlevo { right: auto; left: var(--m-4); }
+.pripominky .panel:focus { outline: none; }
+.pripominky .panel > h2 { flex-wrap: nowrap; }
+.pripominky .panel > h2 > .tlacitko { margin: calc(-1 * var(--m-2)) 0; }
+.pripominky .panel > h2 > .ikona + .tlacitko, .pripominky .panel > h2 > [data-p="strana"] { margin-inline-start: auto; }
+.pripominky .panel > p { margin: 0 0 var(--m-3); overflow-wrap: anywhere; }
+.pripominky .panel > .co { color: var(--slabe); font-size: var(--vel-s); }
+.pripominky .panel button.radek { width: 100%; border-inline: 0; border-bottom: 0; background: none; color: inherit; font: inherit; font-size: var(--vel-ms); text-align: start; cursor: pointer; }
+.pripominky .panel button.radek:not(.radek + .radek) { border-top: 0; }
+.pripominky .panel .radek > :first-child { overflow-wrap: anywhere; }
+.pripominky .panel .radek > .stitek { flex: none; }
+.pripominky .panel .hlaska { margin-bottom: var(--m-3); }
+.pripominky .panel textarea { resize: vertical; }
+.pripominky .panel .tl { display: flex; flex-wrap: wrap; gap: var(--m-2); }
+.pripominky .panel > .plne { margin-top: var(--m-3); }

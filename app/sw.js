@@ -1,7 +1,7 @@
 // Domov: service worker. Drží appku (HTML, CSS, JS, písma, ikony) pro start bez sítě.
 // Data (/api/) jdou vždy ze sítě; poslední data si appka drží sama v localStorage.
-const CACHE = "domov-v66";
-const ZAKLAD = ["/", "/app.js", "/app.css", "/manifest.webmanifest",
+const CACHE = "domov-v67";
+const ZAKLAD = ["/", "/app.js", "/pripominky.js", "/app.css", "/manifest.webmanifest",
   "/design-system/tokeny.css", "/design-system/komponenty.css", "/design-system/ikony.svg",
   "/design-system/fonty/brico.woff2", "/design-system/fonty/gmono.woff2",
   "/design-system/znak/znak.svg", "/design-system/znak/favicon.svg"];

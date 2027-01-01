@@ -5,7 +5,8 @@ Skoro jen čte. Data bere z ~/minie (stav/, data/, projekty/). Zapisuje jen čty
 odškrtnutí úkolu v data/ukoly-vojta.md (POST /api/ukol), knižní nákupy v data/knihy.json (POST /api/knihy)
 frontu odškrtnutí a přidání do sdílených Připomínek data/pripominky-fronta.jsonl (POST /api/pripominka, do Připomínek
 ji zapisuje až rutina cz.minie.pripominky, featura 1 a 2 Továrny) a hlášení ze Soutěží data/souteze-hlaseni.jsonl
-(POST /api/souteze, Odesláno / Vynechat / Uplatněno; do trackeru je přepíše relace Soutěže, featura 3 a 5).
+(POST /api/souteze, Odesláno / Vynechat / Uplatněno; do trackeru je přepíše relace Soutěže, featura 3 a 5)
+a připomínky k appce data/domov-pripominky.jsonl (POST /api/domov-pripominky, režim připomínek).
 Přehled úloh a rutin čte stav/ulohy.json, plisty cz.minie.*, logy rutin (jen čas a kód konce)
 a `launchctl list`; trezor jen pingne na /api/version.
 Servíruje jen soubory z povoleného seznamu (appka, vybrané projekty, design systém), nic z trezoru, rodiny ani logů.
@@ -1651,6 +1652,91 @@ def zabalit(p, st, data):
     return z
 
 
+# ---------- Režim připomínek (Vojta 31. 12.): poznámky k prvkům appky pro Minii ----------
+DOMOV_PRIPOMINKY = "data/domov-pripominky.jsonl"
+DOMOV_PRIPOMINKY_MAX = 2000
+DOMOV_PRIPOMINKY_STAVY = ("prijato", "pracuje", "hotovo", "zamitnuto")
+ID_PRIPOMINKY = re.compile(r"^[a-z0-9-]{8,40}$")
+
+
+def _domov_pripominka(x):
+    """Ověří jednu připomínku a vrátí čistý řádek, nebo None. Neznámá pole zahodí."""
+    def t(v, n):
+        return re.sub(r"[\x00-\x08\x0b-\x1f\x7f]", "", v).strip()[:n] if isinstance(v, str) else ""
+    def c(d, *klice):
+        d = d if isinstance(d, dict) else {}
+        return {k: max(-10**6, min(10**6, d[k])) if type(d.get(k)) in (int, float) and d[k] == d[k] else None for k in klice}
+    if not isinstance(x, dict) or not isinstance(x.get("id"), str) or not ID_PRIPOMINKY.match(x["id"]):
+        return None
+    poznamka, stranka = t(x.get("poznamka"), 2000), t(x.get("stranka"), 200)
+    if not poznamka or not stranka.startswith("#"):
+        return None
+    p = x.get("prvek") if isinstance(x.get("prvek"), dict) else {}
+    okno = x.get("okno") if isinstance(x.get("okno"), dict) else {}
+    return {"id": x["id"], "cas": datetime.datetime.now().isoformat(timespec="seconds"), "stav": "prijato",
+            "poznamka": poznamka, "stranka": stranka, "nazev": t(x.get("nazev"), 100), "ramec": t(x.get("ramec"), 300) or None,
+            "druh": "oblast" if x.get("druh") == "oblast" else "prvek",
+            "prvek": {"selektor": t(p.get("selektor"), 600), "znacka": t(p.get("znacka"), 40), "text": t(p.get("text"), 200), "blok": t(p.get("blok"), 100)},
+            "poloha": c(x.get("poloha"), "x", "y", "sirka", "vyska", "rolovani"),
+            "okno": {**c(okno, "sirka", "vyska", "meritko"), "tmavy": okno.get("tmavy") is True},
+            "vytvoreno": t(x.get("vytvoreno"), 19)}
+
+
+def domov_pripominky_zapis(d, test=False):
+    """Přidá připomínky do data/domov-pripominky.jsonl. Vrací (uložená id, None), nebo (None, chyba).
+    Zapíše všechny, nebo žádnou. Id, které v souboru už je (opakované odeslání), se nezapíše znovu, ale potvrdí se."""
+    davka = d.get("pripominky") if isinstance(d, dict) else None
+    if not isinstance(davka, list) or not 1 <= len(davka) <= 20:
+        return None, "neplatný požadavek"
+    radky = [_domov_pripominka(x) for x in davka]
+    if None in radky:
+        return None, "neplatná připomínka"
+    if test:
+        return [r["id"] for r in radky], None
+    p = os.path.join(MINIE, DOMOV_PRIPOMINKY)
+    try:
+        with ZAMEK, open(p + ".lock", "w") as zamek:
+            fcntl.flock(zamek, fcntl.LOCK_EX)
+            zname = {x.get("id") for x in _jsonl(DOMOV_PRIPOMINKY, 20_000_000)}
+            nove = [r for r in {r["id"]: r for r in radky}.values() if r["id"] not in zname]
+            if len(zname) + len(nove) > DOMOV_PRIPOMINKY_MAX:
+                return None, "připomínek je moc, řekni to Minii"
+            if nove:
+                with open(p, "a", encoding="utf-8") as f:
+                    f.write("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in nove))
+                    f.flush()
+                    os.fsync(f.fileno())
+    except OSError:
+        return None, "soubor nejde zapsat"
+    return [r["id"] for r in radky], None
+
+
+def domov_pripominky_stav(ident, stav):
+    """Změna stavu: další řádek {"id", "cas", "stav"}, platí poslední. Volá Minie: server.py pripominka <id> <stav>."""
+    if stav not in DOMOV_PRIPOMINKY_STAVY:
+        return "stav je jeden z: " + ", ".join(DOMOV_PRIPOMINKY_STAVY)
+    p = os.path.join(MINIE, DOMOV_PRIPOMINKY)
+    with open(p + ".lock", "w") as zamek:
+        fcntl.flock(zamek, fcntl.LOCK_EX)
+        if not any(x.get("id") == ident and x.get("poznamka") for x in _jsonl(DOMOV_PRIPOMINKY, 20_000_000)):
+            return "taková připomínka není"
+        with open(p, "a", encoding="utf-8") as f:
+            f.write(json.dumps({"id": ident, "cas": datetime.datetime.now().isoformat(timespec="seconds"), "stav": stav}, ensure_ascii=False) + "\n")
+    return None
+
+
+def domov_pripominky_seznam(nejvys=20):
+    """Odeslané pro panel v appce: posledních 20, nejnovější nahoře, s posledním stavem."""
+    v = {}
+    for x in _jsonl(DOMOV_PRIPOMINKY, 20_000_000):
+        i = x.get("id")
+        if x.get("poznamka"):
+            v.setdefault(i, {"id": i, "cas": x.get("cas"), "poznamka": x["poznamka"], "nazev": x.get("nazev"), "stav": x.get("stav")})
+        elif i in v and x.get("stav") in DOMOV_PRIPOMINKY_STAVY:
+            v[i]["stav"] = x["stav"]
+    return list(v.values())[-nejvys:][::-1]
+
+
 def bezpecna_cesta(koren, rel):
     """Cesta uvnitř kořene, jinak None (žádné ../ ani odkazy ven)."""
     koren = os.path.realpath(koren)
@@ -1694,6 +1780,8 @@ class Obsluha(http.server.SimpleHTTPRequestHandler):
         if cesta == "/api/knihy":
             return self.json(knihy_nacti())
         dotaz = urllib.parse.urlsplit(self.path).query.split("&")
+        if cesta == "/api/domov-pripominky":
+            return self.json({"pripominky": [] if "test=1" in dotaz else domov_pripominky_seznam()})
         if cesta == "/api/karty":
             return self.json(karty_nacti("test=1" in dotaz))
         if cesta.startswith("/karty-obrazky/"):  # jen obrázky, na které některá karta odkazuje
@@ -1766,7 +1854,7 @@ class Obsluha(http.server.SimpleHTTPRequestHandler):
 
     def do_POST(self):
         cesta = urllib.parse.urlsplit(self.path).path
-        if cesta not in ("/api/ukol", "/api/odpoved", "/api/knihy", "/api/knihy/navrh", "/api/pripominka", "/api/souteze", "/api/plan", "/api/karta"):
+        if cesta not in ("/api/ukol", "/api/odpoved", "/api/knihy", "/api/knihy/navrh", "/api/pripominka", "/api/souteze", "/api/plan", "/api/karta", "/api/domov-pripominky"):
             return self.send_error(405)
         # Jen z vlastní stránky: JSON a Origin (pokud je) ze stejného hostitele.
         origin = self.headers.get("Origin")
@@ -1810,6 +1898,10 @@ class Obsluha(http.server.SimpleHTTPRequestHandler):
                 if chyba:
                     return self.json({"ok": False, "chyba": chyba}, 404 if chyba == "položka neexistuje" else 400)
                 return self.json({"ok": True, "test": test, "polozka": pol})
+            if cesta == "/api/domov-pripominky":  # režim připomínek, ?test=1 jen ověří
+                test = "test=1" in urllib.parse.urlsplit(self.path).query.split("&")
+                ulozeno, chyba = domov_pripominky_zapis(d, test)
+                return self.json({"ok": False, "chyba": chyba} if chyba else {"ok": True, "test": test, "ulozeno": ulozeno}, 400 if chyba else 200)
             if cesta == "/api/souteze":  # featura 3 a 5: jen přidání řádku do hlášení, ?test=1 jen ověří
                 test = "test=1" in urllib.parse.urlsplit(self.path).query.split("&")
                 radek, chyba = soutez_hlaseni(d, test)
@@ -1859,6 +1951,10 @@ if __name__ == "__main__" and sys.argv[1:] == ["karty"]:  # kontrola karet pro M
         print("POZOR", o["id"], "·", o["duvod"])
     print(v.get("chyba") or "%d karet, %d upozornění" % (len(v["karty"]), len(v["odmitnute"])))
     sys.exit(1 if v.get("chyba") or v["odmitnute"] else 0)
+if __name__ == "__main__" and sys.argv[1:2] == ["pripominka"]:  # Minie mění stav: server.py pripominka <id> <stav>
+    chyba = domov_pripominky_stav(*sys.argv[2:4]) if len(sys.argv) == 4 else "použití: server.py pripominka <id> <stav>"
+    print(chyba or "zapsáno")
+    sys.exit(1 if chyba else 0)
 if __name__ == "__main__":
     http.server.ThreadingHTTPServer.allow_reuse_address = True
     http.server.ThreadingHTTPServer.request_queue_size = 128  # výchozích 5 nestačí: při dávce obrázků se spojení odmítala

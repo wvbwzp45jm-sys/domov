@@ -169,3 +169,12 @@ Pro Vojtu na 1 řádek (celý text a Hotovo v listu), Úkoly se otevřou nahoře
 
 - `POST /api/knihy` bere nepovinné `pred` (položky, jak je stránka viděla před změnou). Když se mezitím změnily, vrátí 409 a nic nezapíše. Posílá ho stránka Knihy u plateb. Popis polí a přehledu: `~/minie/projekty/knizni-nakupy/README.md`.
 - Neověřeno: Safari a skutečný telefon.
+
+## Režim připomínek (1. 1. 2027, v67)
+
+- **Ctrl+Shift+P** kdekoli v appce (i s fokusem v rámečku projektu) zapne režim, stejná zkratka nebo Esc ho vypne. Zelený rám kolem okna = zapnuto, klikání nespouští nic z appky, kolečko roluje dál.
+- Klik vybere prvek, tažení oblast; poznámka, úprava, smazání, Odeslat vše. Cmd+Enter uloží poznámku. Rozepsané drží localStorage a mažou se až po potvrzení serveru.
+- `app/pripominky.js`, styl na konci `app/app.css`. `POST /api/domov-pripominky` přidá řádky do `~/minie/data/domov-pripominky.jsonl` (mimo git, `?test=1` jen ověří), stejné id se nezapíše dvakrát. Hodnoty z formulářů se neposílají, u pole jen jeho popisek.
+- Stav mění Minie: `python3 ~/kod/domov/server.py pripominka <id> prijato|pracuje|hotovo|zamitnuto` (další řádek `{id, cas, stav}`, platí poslední). Appka ho ukáže v panelu v Odeslané.
+- Výřez obrazovky není: prohlížeč ho bez dotazu na sdílení obrazovky spolehlivě neudělá. Minie si ho podle selektoru a polohy udělá sama.
+- Ověřeno na kopii dat a naživo v `?test=1`: Přehled i Knihy, obnovení stránky, chyba serveru, výpadek sítě, opakované odeslání, světlý i tmavý režim. Neověřeno: Safari, vypnuté prvky (tlačítko `disabled` se klikem vybere jako jeho okolí, jde obtáhnout).
